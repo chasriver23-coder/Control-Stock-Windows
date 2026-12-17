@@ -3,8 +3,7 @@ import sqlite3
 from datetime import datetime
 from tkinter import ttk, messagebox, filedialog
 import customtkinter as ctk
-import openpyxl
-from excel_stats import generar_excel_formateado, dibujar_graficos
+from excel_stats import generar_excel_formateado, importar_excel_a_db, dibujar_graficos
 
 ctk.set_appearance_mode("System")
 ctk.set_default_color_theme("blue")
@@ -117,15 +116,9 @@ class StockAppPro(ctk.CTk):
         card = ctk.CTkFrame(self.tab_mov)
         card.pack(padx=20, pady=15, fill="x")
         ctk.CTkLabel(card, text="Carga de Ingresos y Salidas Multi-Deposito", font=ctk.CTkFont(size=16, weight="bold")).grid(row=0, column=0, columnspan=4, pady=(12, 15), padx=15, sticky="w")
-        campos = [
-            ("Tipo de Movimiento:", 1, 0), ("Fecha (AAAA-MM-DD):", 1, 2),
-            ("Producto *:", 2, 0), ("Detalles:", 2, 2),
-            ("Deposito *:", 3, 0), ("Cantidad *:", 3, 2),
-            ("Empresa:", 4, 0), ("Lugar:", 4, 2), ("Observaciones:", 5, 0)
-        ]
+        campos = [("Tipo de Movimiento:", 1, 0), ("Fecha (AAAA-MM-DD):", 1, 2), ("Producto *:", 2, 0), ("Detalles:", 2, 2), ("Deposito *:", 3, 0), ("Cantidad *:", 3, 2), ("Empresa:", 4, 0), ("Lugar:", 4, 2), ("Observaciones:", 5, 0)]
         for txt, r, c in campos:
             ctk.CTkLabel(card, text=txt).grid(row=r, column=c, padx=12, pady=6, sticky="w")
-
         self.combo_tipo = ctk.CTkComboBox(card, values=["Ingreso", "Salida"], width=220)
         self.combo_tipo.grid(row=1, column=1, padx=12, pady=6, sticky="w")
         self.entry_fecha = ctk.CTkEntry(card, width=220)
@@ -211,7 +204,7 @@ self.f_texto.grid(row=1, column=4, columnspan=2, padx=5, pady=5, sticky="w")
 ctk.CTkButton(f, text="Filtrar", width=90, command=self.cargar_historial).grid(row=1, column=6, padx=5, pady=5)
 ctk.CTkButton(f, text="Limpiar", width=80, fg_color="gray40", command=self.limpiar_filtros_hist).grid(row=1, column=7, padx=5, pady=5)
 ctk.CTkButton(f, text="Exportar Excel", width=125, fg_color="#1D6F42", hover_color="#145230", command=self.exportar_historial_excel).grid(row=1, column=8, padx=5, pady=5)
-ctk.CTkButton(f, text="Importar Excel", width=125, fg_color="#B45F06", hover_color="#8A4804", command=self.importar_desde_excel).grid(row=1, column=9, padx=5, pady=5)
+ctk.CTkButton(f, text="Importar Excel", width=125, fg_color="#B45F06", hover_color="#8A4804", command=lambda: importar_excel_a_db(DB_NAME, self.refrescar_todo)).grid(row=1, column=9, padx=5, pady=5)
 cols = ("id", "fecha", "tipo", "producto", "detalles", "deposito", "empresa", "lugar", "cantidad", "observaciones")
 self.tree_hist = ttk.Treeview(self.tab_hist, columns=cols, show="headings", height=20)
 anchos = {"id": 45, "fecha": 95, "tipo": 75, "producto": 150, "detalles": 150, "deposito": 120, "empresa": 120, "lugar": 110, "cantidad": 80, "observaciones": 180}
@@ -289,51 +282,6 @@ return
 enc = ["Deposito", "Producto", "Detalles", "Total Ingresos", "Total Salidas", "Stock Actual", "Estado"]
 generar_excel_formateado(ruta, "INVENTARIO VALORIZADO POR DEPOSITO", f"Filtro Deposito: {self.filtro_stock_dep.get()}", enc, filas)
 messagebox.showinfo("Exportado", f"Inventario guardado en:\n{ruta}")
-def importar_desde_excel(self):
-ruta = filedialog.askopenfilename(filetypes=[("Excel", "*.xlsx")])
-if not ruta:
-return
-try:
-wb = openpyxl.load_workbook(ruta, data_only=True)
-ws = wb.active
-fini = None
-mapa = {}
-for r in range(1, 15):
-vals = [str(ws.cell(row=r, column=c).value or "").strip().lower() for c in range(1, ws.max_column + 1)]
-if "fecha" in vals and "producto" in vals:
-fini = r + 1
-for idx, nom in enumerate(vals, start=1):
-mapa[nom] = idx
-break
-if not fini:
-messagebox.showerror("Error", "El Excel debe tener columnas: Fecha, Tipo, Producto, Deposito y Cantidad.")
-return
-conn = sqlite3.connect(DB_NAME)
-cur = conn.cursor()
-imp = 0
-for r in range(fini, ws.max_row + 1):
-prod = ws.cell(row=r, column=mapa.get("producto", 0)).value
-cant = ws.cell(row=r, column=mapa.get("cantidad", 0)).value
-if not prod or cant is None:
-continue
-fraw = ws.cell(row=r, column=mapa.get("fecha", 0)).value
-fecha = fraw.strftime("%Y-%m-%d") if isinstance(fraw, datetime) else str(fraw or datetime.now().strftime("%Y-%m-%d"))[:10]
-tipo = str(ws.cell(row=r, column=mapa.get("tipo", 0)).value or "Ingreso").strip().capitalize()
-if tipo not in ("Ingreso", "Salida"):
-tipo = "Ingreso"
-det = str(ws.cell(row=r, column=mapa.get("detalles", 0)).value or "")
-dep = str(ws.cell(row=r, column=mapa.get("deposito", 0)).value or "General").strip()
-emp = str(ws.cell(row=r, column=mapa.get("empresa", 0)).value or "")
-lug = str(ws.cell(row=r, column=mapa.get("lugar", 0)).value or "")
-obs = str(ws.cell(row=r, column=mapa.get("observaciones", 0)).value or "")
-cur.execute("INSERT INTO movimientos (fecha, tipo, producto, detalles, deposito, empresa, lugar, cantidad, observaciones) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (fecha, tipo, str(prod).strip(), det, dep, emp, lug, float(cant), obs))
-imp += 1
-conn.commit()
-conn.close()
-self.refrescar_todo()
-messagebox.showinfo("Listo", f"Se importaron {imp} movimientos.")
-except Exception as e:
-messagebox.showerror("Error", str(e))
 def armar_tab_estadisticas(self):
 kpi = ctk.CTkFrame(self.tab_stats)
 kpi.pack(fill="x", padx=10, pady=8)
