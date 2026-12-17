@@ -1,3 +1,164 @@
+  import os
+import sqlite3
+from datetime import datetime
+from tkinter import ttk, messagebox, filedialog
+import customtkinter as ctk
+import openpyxl
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.drawing.image import Image as XLImage
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+
+ctk.set_appearance_mode("System")
+ctk.set_default_color_theme("blue")
+
+APP_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "ControlStockPro")
+os.makedirs(APP_DIR, exist_ok=True)
+DB_NAME = os.path.join(APP_DIR, "stock_multideposito.db")
+
+
+class StockAppPro(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+        self.title("Control de Stock Pro - Multi-Deposito")
+        self.geometry("1260x740")
+        self.init_db()
+        self.crear_interfaz()
+        self.refrescar_todo()
+
+    def init_db(self):
+        conn = sqlite3.connect(DB_NAME)
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS movimientos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fecha TEXT NOT NULL,
+                tipo TEXT NOT NULL,
+                producto TEXT NOT NULL,
+                detalles TEXT,
+                deposito TEXT NOT NULL,
+                empresa TEXT,
+                lugar TEXT,
+                cantidad REAL NOT NULL,
+                observaciones TEXT
+            )
+        """)
+        conn.commit()
+        conn.close()
+
+    def crear_interfaz(self):
+        self.tabview = ctk.CTkTabview(self)
+        self.tabview.pack(fill="both", expand=True, padx=12, pady=12)
+        self.tab_stock = self.tabview.add("1. Stock por Deposito")
+        self.tab_mov = self.tabview.add("2. Registrar Movimiento")
+        self.tab_hist = self.tabview.add("3. Historial y Filtros")
+        self.tab_stats = self.tabview.add("4. Estadisticas y Graficos")
+        self.armar_tab_stock()
+        self.armar_tab_movimientos()
+        self.armar_tab_historial()
+        self.armar_tab_estadisticas()
+
+    def refrescar_todo(self):
+        self.actualizar_combos_filtro()
+        self.cargar_stock_actual()
+        self.cargar_historial()
+        self.actualizar_estadisticas()
+
+    def obtener_valores_unicos(self, col):
+        conn = sqlite3.connect(DB_NAME)
+        cur = conn.cursor()
+        cur.execute(f"SELECT DISTINCT {col} FROM movimientos WHERE {col} IS NOT NULL AND {col} != '' ORDER BY {col}")
+        vals = list(r.__getitem__(0) for r in cur.fetchall())
+        conn.close()
+        return vals
+
+    def actualizar_combos_filtro(self):
+        deps = list(("Todos",)) + self.obtener_valores_unicos("deposito")
+        emps = list(("Todas",)) + self.obtener_valores_unicos("empresa")
+        lugs = list(("Todos",)) + self.obtener_valores_unicos("lugar")
+        self.filtro_stock_dep.configure(values=deps)
+        self.filtro_hist_dep.configure(values=deps)
+        self.filtro_hist_emp.configure(values=emps)
+        self.filtro_hist_lug.configure(values=lugs)
+
+    def armar_tab_stock(self):
+        top = ctk.CTkFrame(self.tab_stock)
+        top.pack(fill="x", padx=10, pady=8)
+        ctk.CTkLabel(top, text="Producto / Detalle:").pack(side="left", padx=6)
+        self.entry_buscar_stock = ctk.CTkEntry(top, width=220, placeholder_text="Buscar...")
+        self.entry_buscar_stock.pack(side="left", padx=5)
+        self.entry_buscar_stock.bind("<KeyRelease>", lambda e: self.cargar_stock_actual())
+        ctk.CTkLabel(top, text="Deposito:").pack(side="left", padx=6)
+        self.filtro_stock_dep = ctk.CTkComboBox(top, values=list(("Todos",)), width=170, command=lambda _: self.cargar_stock_actual())
+        self.filtro_stock_dep.pack(side="left", padx=5)
+        ctk.CTkButton(top, text="Exportar Stock a Excel", fg_color="#1D6F42", hover_color="#145230", command=self.exportar_stock_excel).pack(side="right", padx=8)
+        ctk.CTkButton(top, text="Actualizar", width=100, command=self.refrescar_todo).pack(side="right", padx=5)
+
+        cols = ("deposito", "producto", "detalles", "ingresos", "salidas", "stock_actual", "estado")
+        self.tree_stock = ttk.Treeview(self.tab_stock, columns=cols, show="headings", height=22)
+        headers = {"deposito": "Deposito", "producto": "Producto", "detalles": "Detalles", "ingresos": "Total Ingresos", "salidas": "Total Salidas", "stock_actual": "Stock Actual", "estado": "Estado"}
+        for c, h in headers.items():
+            self.tree_stock.heading(c, text=h)
+            self.tree_stock.column(c, width=220 if c in ("producto", "detalles") else 130, anchor="w" if c in ("deposito", "producto", "detalles") else "center")
+        self.tree_stock.tag_configure("bajo", background="#ffcccc", foreground="#900000")
+        self.tree_stock.pack(fill="both", expand=True, padx=10, pady=8)
+
+    def cargar_stock_actual(self):
+        for item in self.tree_stock.get_children():
+            self.tree_stock.delete(item)
+        busq = self.entry_buscar_stock.get().strip()
+        dep = self.filtro_stock_dep.get()
+        q = "SELECT deposito, producto, MAX(COALESCE(detalles, '')), SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE 0 END), SUM(CASE WHEN tipo='Salida' THEN cantidad ELSE 0 END), SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE -cantidad END) FROM movimientos WHERE 1=1"
+        p = list()
+        if busq:
+            q += " AND (producto LIKE ? OR detalles LIKE ?)"
+            p.extend((f"%{busq}%", f"%{busq}%"))
+        if dep and dep != "Todos":
+            q += " AND deposito = ?"
+            p.append(dep)
+        q += " GROUP BY deposito, producto ORDER BY deposito, producto"
+        conn = sqlite3.connect(DB_NAME)
+        cur = conn.cursor()
+        cur.execute(q, p)
+        for deposito, prod, det, ing, sal, stock in cur.fetchall():
+            est = "SIN STOCK / BAJO" if stock <= 5 else "DISPONIBLE"
+            tag = ("bajo",) if stock <= 5 else ()
+            self.tree_stock.insert("", "end", values=(deposito, prod, det, f"{ing:g}", f"{sal:g}", f"{stock:g}", est), tags=tag)
+        conn.close()
+
+    def armar_tab_movimientos(self):
+        card = ctk.CTkFrame(self.tab_mov)
+        card.pack(padx=20, pady=15, fill="x")
+        ctk.CTkLabel(card, text="Carga de Ingresos y Salidas Multi-Deposito", font=ctk.CTkFont(size=16, weight="bold")).grid(row=0, column=0, columnspan=4, pady=(12, 15), padx=15, sticky="w")
+        ctk.CTkLabel(card, text="Tipo de Movimiento:").grid(row=1, column=0, padx=12, pady=6, sticky="w")
+        self.combo_tipo = ctk.CTkComboBox(card, values=list(("Ingreso", "Salida")), width=220)
+        self.combo_tipo.grid(row=1, column=1, padx=12, pady=6, sticky="w")
+        ctk.CTkLabel(card, text="Fecha (AAAA-MM-DD):").grid(row=1, column=2, padx=12, pady=6, sticky="w")
+        self.entry_fecha = ctk.CTkEntry(card, width=220)
+        self.entry_fecha.insert(0, datetime.now().strftime("%Y-%m-%d"))
+        self.entry_fecha.grid(row=1, column=3, padx=12, pady=6, sticky="w")
+        ctk.CTkLabel(card, text="Producto *:").grid(row=2, column=0, padx=12, pady=6, sticky="w")
+        self.entry_producto = ctk.CTkEntry(card, width=220, placeholder_text="Nombre o codigo")
+        self.entry_producto.grid(row=2, column=1, padx=12, pady=6, sticky="w")
+        ctk.CTkLabel(card, text="Detalles:").grid(row=2, column=2, padx=12, pady=6, sticky="w")
+        self.entry_detalles = ctk.CTkEntry(card, width=220, placeholder_text="Marca, medida, modelo...")
+        self.entry_detalles.grid(row=2, column=3, padx=12, pady=6, sticky="w")
+        ctk.CTkLabel(card, text="Deposito *:").grid(row=3, column=0, padx=12, pady=6, sticky="w")
+        self.entry_deposito = ctk.CTkEntry(card, width=220, placeholder_text="Ej. Deposito Central")
+        self.entry_deposito.grid(row=3, column=1, padx=12, pady=6, sticky="w")
+        ctk.CTkLabel(card, text="Cantidad *:").grid(row=3, column=2, padx=12, pady=6, sticky="w")
+        self.entry_cantidad = ctk.CTkEntry(card, width=220, placeholder_text="Ej. 10")
+        self.entry_cantidad.grid(row=3, column=3, padx=12, pady=6, sticky="w")
+        ctk.CTkLabel(card, text="Empresa:").grid(row=4, column=0, padx=12, pady=6, sticky="w")
+        self.entry_empresa = ctk.CTkEntry(card, width=220, placeholder_text="Proveedor o cliente")
+        self.entry_empresa.grid(row=4, column=1, padx=12, pady=6, sticky="w")
+        ctk.CTkLabel(card, text="Lugar:").grid(row=4, column=2, padx=12, pady=6, sticky="w")
+        self.entry_lugar = ctk.CTkEntry(card, width=220, placeholder_text="Yacimiento, obra, sector...")
+        self.entry_lugar.grid(row=4, column=3, padx=12, pady=6, sticky="w")
+        ctk.CTkLabel(card, text="Observaciones:").grid(row=5, column=0, padx=12, pady=6, sticky="w")
+        self.entry_obs = ctk.CTkEntry(card, width=590, placeholder_text="Remito, factura, notas...")
+        self.entry_obs.grid(row=5, column=1, columnspan=3, padx=12, pady=6, sticky="w")
+        ctk.CTkButton(card, text="Guardar Movimiento", height=38, width=240, command=self.guardar_movimiento).grid(row=6, column=0, columnspan=4, pady=18)
     def guardar_movimiento(self):
         tipo = self.combo_tipo.get()
         fecha = self.entry_fecha.get().strip()
@@ -173,7 +334,7 @@
         wb.save(ruta)
 
     def exportar_historial_excel(self):
-      filas = self.obtener_registros_filtrados()
+filas = self.obtener_registros_filtrados()
 if not filas:
 messagebox.showwarning("Sin datos", "No hay movimientos para exportar.")
 return
