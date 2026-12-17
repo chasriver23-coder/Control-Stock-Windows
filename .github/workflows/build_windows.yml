@@ -19,14 +19,14 @@ jobs:
 
       - name: Instalar librerías y PyInstaller
         run: |
-          pip install customtkinter pyinstaller
+          pip install customtkinter openpyxl matplotlib pillow pyinstaller
 
       - name: Generar ejecutable de Windows
         run: |
-          pyinstaller --noconsole --onefile --collect-all customtkinter --name ControlStock app_stock.py
+          pyinstaller --noconsole --onefile --collect-all customtkinter --collect-all matplotlib --name ControlStockPro app_stock.py
 
       - name: Subir archivo EXE listo para descargar
         uses: actions/upload-artifact@v4
         with:
-          name: ControlStock-Windows
-          path: dist/ControlStock.exe
+          name: ControlStockPro-Windows
+          path: dist/ControlStockPro.exe
