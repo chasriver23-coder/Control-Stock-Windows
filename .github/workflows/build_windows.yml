@@ -1,0 +1,32 @@
+name: Compilar EXE para Windows
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar librerías y PyInstaller
+        run: |
+          pip install customtkinter pyinstaller
+
+      - name: Generar ejecutable de Windows
+        run: |
+          pyinstaller --noconsole --onefile --collect-all customtkinter --name ControlStock app_stock.py
+
+      - name: Subir archivo EXE listo para descargar
+        uses: actions/upload-artifact@v4
+        with:
+          name: ControlStock-Windows
+          path: dist/ControlStock.exe
