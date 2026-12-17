@@ -1,5 +1,8 @@
 import os
 import sqlite3
+import subprocess
+import urllib.parse
+import webbrowser
 from datetime import datetime
 from tkinter import messagebox, filedialog
 import openpyxl
@@ -72,6 +75,51 @@ def generar_excel_formateado(ruta, titulo, subtitulo, enc, filas):
     wb.save(ruta)
 
 
+def imprimir_informe_excel(app, titulo, subtitulo, enc, filas):
+    if not filas:
+        messagebox.showwarning("Sin datos", "No hay registros visibles para imprimir.")
+        return
+    temp_xlsx = os.path.join(app.app_dir, f"Impresion_{datetime.now().strftime('%H%M%S')}.xlsx")
+    generar_excel_formateado(temp_xlsx, titulo, subtitulo, enc, filas)
+    try:
+        os.startfile(temp_xlsx, "print")
+        messagebox.showinfo("Imprimiendo", "El informe se envio a tu impresora predeterminada.")
+    except Exception:
+        os.startfile(temp_xlsx)
+        messagebox.showinfo("Vista previa", "Se abrio el informe en Excel para que lo imprimas desde alli (Ctrl + P).")
+
+
+def compartir_stock_correo(app, enc, filas):
+    if not filas:
+        messagebox.showwarning("Sin datos", "No hay stock visible para compartir.")
+        return
+    adjunto = os.path.join(app.app_dir, f"Stock_Origen_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx")
+    sub = f"{app.cfg.get('empresa_header', '')} | Filtro Origen: {app.filtro_stock_ori.get()}"
+    generar_excel_formateado(adjunto, "INVENTARIO ACTUAL POR ORIGEN", sub, enc, filas)
+
+    # Intenta abrir cliente de correo predeterminado con archivo adjunto (Outlook / MAPI) o mailto
+    asunto = f"Informe de Stock Actual - {datetime.now().strftime('%d/%m/%Y')}"
+    cuerpo = f"Adjunto informe de stock actualizado.\n\nArchivo generado en:\n{adjunto}"
+    try:
+        ps_cmd = (
+            f"$ol = New-Object -ComObject Outlook.Application; "
+            f"$m = $ol.CreateItem(0); "
+            f"$m.Subject = '{asunto}'; "
+            f"$m.Body = 'Adjunto informe de stock por Origen.'; "
+            f"$m.Attachments.Add('{adjunto}'); "
+            f"$m.Display()"
+        )
+        subprocess.Popen(["powershell", "-WindowStyle", "Hidden", "-Command", ps_cmd])
+        messagebox.showinfo("Correo listo", "Se abrio un borrador en Outlook con el Excel ya adjuntado.")
+    except Exception:
+        app.clipboard_clear()
+        app.clipboard_append(adjunto)
+        mailto = f"mailto:?subject={urllib.parse.quote(asunto)}&body={urllib.parse.quote(cuerpo)}"
+        webbrowser.open(mailto)
+        os.startfile(app.app_dir)
+        messagebox.showinfo("Correo abierto", f"Se abrio tu correo predeterminado y la carpeta del archivo para que lo arrastres:\n{adjunto}")
+
+
 def importar_excel_a_db(db_name, callback_refrescar):
     ruta = filedialog.askopenfilename(filetypes=[("Excel", "*.xlsx")])
     if not ruta:
@@ -89,7 +137,7 @@ def importar_excel_a_db(db_name, callback_refrescar):
                     mapa[nom] = idx
                 break
         if not fini:
-            messagebox.showerror("Error", "El Excel debe tener columnas: Fecha, Tipo, Producto, Deposito y Cantidad.")
+            messagebox.showerror("Error", "El Excel debe tener columnas: Fecha, Tipo, Producto, Origen y Cantidad.")
             return
         conn = sqlite3.connect(db_name)
         cur = conn.cursor()
@@ -105,11 +153,17 @@ def importar_excel_a_db(db_name, callback_refrescar):
             if tipo not in ("Ingreso", "Salida"):
                 tipo = "Ingreso"
             det = str(ws.cell(row=r, column=mapa.get("detalles", 0)).value or "")
-            dep = str(ws.cell(row=r, column=mapa.get("deposito", 0)).value or "General").strip()
-            emp = str(ws.cell(row=r, column=mapa.get("empresa", 0)).value or "")
+            ori = str(ws.cell(row=r, column=mapa.get("origen", mapa.get("deposito", 0))).value or "General").strip()
+            dest = str(ws.cell(row=r, column=mapa.get("destino", mapa.get("empresa", 0))).value or "")
             lug = str(ws.cell(row=r, column=mapa.get("lugar", 0)).value or "")
+            rem = str(ws.cell(row=r, column=mapa.get("remito", 0)).value or "")
+            tra = str(ws.cell(row=r, column=mapa.get("transporta", 0)).value or "")
+            con = str(ws.cell(row=r, column=mapa.get("contacto", 0)).value or "")
             obs = str(ws.cell(row=r, column=mapa.get("observaciones", 0)).value or "")
-            cur.execute("INSERT INTO movimientos (fecha, tipo, producto, detalles, deposito, empresa, lugar, cantidad, observaciones) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (fecha, tipo, str(prod).strip(), det, dep, emp, lug, float(cant), obs))
+            cur.execute(
+                "INSERT INTO movimientos (fecha, tipo, producto, detalles, origen, destino, lugar, cantidad, remito, transporta, contacto, observaciones) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (fecha, tipo, str(prod).strip(), det, ori, dest, lug, float(cant), rem, tra, con, obs)
+            )
             imp += 1
         conn.commit()
         conn.close()
@@ -119,27 +173,42 @@ def importar_excel_a_db(db_name, callback_refrescar):
         messagebox.showerror("Error", str(e))
 
 
-def dibujar_graficos(container, d_dep, d_top):
+def dibujar_graficos(container, tipo_grafico, d_ori, d_top, d_linea):
     for w in container.winfo_children():
         w.destroy()
-    fig = Figure(figsize=(11, 4.5), dpi=100)
-    ax1 = fig.add_subplot(121)
-    ax2 = fig.add_subplot(122)
+    fig = Figure(figsize=(11.5, 4.5), dpi=100)
 
-    if d_dep:
-        ax1.bar([d[0] for d in d_dep], [max(d[1], 0) for d in d_dep], color="#2F5597")
-        ax1.set_title("Stock Actual por Deposito")
-        ax1.tick_params(axis="x", rotation=25)
+    if tipo_grafico == "Lineas":
+        ax = fig.add_subplot(111)
+        if d_linea:
+            fechas = [r[0] for r in d_linea]
+            ing = [r[1] for r in d_linea]
+            sal = [r[2] for r in d_linea]
+            ax.plot(fechas, ing, marker="o", linewidth=2.5, color="#2E8B57", label="Ingresos")
+            ax.plot(fechas, sal, marker="s", linewidth=2.5, color="#C0392B", label="Salidas")
+            ax.set_title("Evolucion Diaria de Ingresos vs Salidas")
+            ax.legend()
+            ax.grid(True, linestyle="--", alpha=0.5)
+            ax.tick_params(axis="x", rotation=25)
+        else:
+            ax.set_title("Sin movimientos suficientes para grafico de lineas")
     else:
-        ax1.set_title("Sin datos de depositos aun")
-
-    if d_top:
-        ax2.barh([d[0] for d in d_top][::-1], [d[1] for d in d_top][::-1], color="#D96B27")
-        ax2.set_title("Top Productos con Mayor Salida")
-    else:
-        ax2.set_title("Sin salidas registradas aun")
+        ax1 = fig.add_subplot(121)
+        ax2 = fig.add_subplot(122)
+        if d_ori:
+            ax1.bar([d[0] for d in d_ori], [max(d[1], 0) for d in d_ori], color="#2F5597")
+            ax1.set_title("Stock Actual por Origen")
+            ax1.tick_params(axis="x", rotation=25)
+        else:
+            ax1.set_title("Sin datos de Origen aun")
+        if d_top:
+            ax2.barh([d[0] for d in d_top][::-1], [d[1] for d in d_top][::-1], color="#D96B27")
+            ax2.set_title("Top Productos con Mayor Salida")
+        else:
+            ax2.set_title("Sin salidas registradas aun")
 
     fig.tight_layout()
     canvas = FigureCanvasTkAgg(fig, master=container)
     canvas.draw()
     canvas.get_tk_widget().pack(fill="both", expand=True)
+
