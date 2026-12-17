@@ -24,7 +24,7 @@ jobs:
 
       - name: Generar ejecutable de Windows
         run: |
-          pyinstaller --noconsole --onefile --collect-all customtkinter --collect-all matplotlib --name ControlStockPro app_stock.py
+          pyinstaller --noconsole --onefile --collect-all customtkinter --name ControlStockPro app_stock.py
 
       - name: Subir archivo EXE listo para descargar
         uses: actions/upload-artifact@v4
