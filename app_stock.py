@@ -3,19 +3,21 @@ import sqlite3
 from datetime import datetime
 from tkinter import ttk, messagebox, filedialog
 import customtkinter as ctk
-from excel_stats import generar_excel_formateado, importar_excel_a_db, dibujar_graficos
+from excel_stats import generar_excel_formateado, dibujar_graficos
+from tab_movimientos import armar_pestana_movimientos
+from tab_historial import armar_pestana_historial, cargar_hist
 
 ctk.set_appearance_mode("System")
 ctk.set_default_color_theme("blue")
 
 APP_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "ControlStockPro")
 os.makedirs(APP_DIR, exist_ok=True)
-DB_NAME = os.path.join(APP_DIR, "stock_multideposito.db")
 
 
 class StockAppPro(ctk.CTk):
     def __init__(self):
         super().__init__()
+        self.db_name = os.path.join(APP_DIR, "stock_multideposito.db")
         self.title("Control de Stock Pro - Multi-Deposito")
         self.geometry("1260x740")
         self.init_db()
@@ -23,7 +25,7 @@ class StockAppPro(ctk.CTk):
         self.refrescar_todo()
 
     def init_db(self):
-        conn = sqlite3.connect(DB_NAME)
+        conn = sqlite3.connect(self.db_name)
         cur = conn.cursor()
         cur.execute("""CREATE TABLE IF NOT EXISTS movimientos (
             id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, tipo TEXT NOT NULL,
@@ -40,25 +42,11 @@ class StockAppPro(ctk.CTk):
         self.tab_hist = self.tabview.add("3. Historial y Filtros")
         self.tab_stats = self.tabview.add("4. Estadisticas y Graficos")
         self.armar_tab_stock()
-        self.armar_tab_movimientos()
-        self.armar_tab_historial()
+        armar_pestana_movimientos(self)
+        armar_pestana_historial(self)
         self.armar_tab_estadisticas()
 
     def refrescar_todo(self):
-        self.actualizar_combos_filtro()
-        self.cargar_stock_actual()
-        self.cargar_historial()
-        self.actualizar_estadisticas()
-
-    def obtener_unicos(self, col):
-        conn = sqlite3.connect(DB_NAME)
-        cur = conn.cursor()
-        cur.execute(f"SELECT DISTINCT {col} FROM movimientos WHERE {col} IS NOT NULL AND {col} != '' ORDER BY {col}")
-        vals = [r[0] for r in cur.fetchall()]
-        conn.close()
-        return vals
-
-    def actualizar_combos_filtro(self):
         deps = ["Todos"] + self.obtener_unicos("deposito")
         emps = ["Todas"] + self.obtener_unicos("empresa")
         lugs = ["Todos"] + self.obtener_unicos("lugar")
@@ -66,6 +54,17 @@ class StockAppPro(ctk.CTk):
         self.filtro_hist_dep.configure(values=deps)
         self.filtro_hist_emp.configure(values=emps)
         self.filtro_hist_lug.configure(values=lugs)
+        self.cargar_stock_actual()
+        cargar_hist(self)
+        self.actualizar_estadisticas()
+
+    def obtener_unicos(self, col):
+        conn = sqlite3.connect(self.db_name)
+        cur = conn.cursor()
+        cur.execute(f"SELECT DISTINCT {col} FROM movimientos WHERE {col} IS NOT NULL AND {col} != '' ORDER BY {col}")
+        vals = [r[0] for r in cur.fetchall()]
+        conn.close()
+        return vals
 
     def armar_tab_stock(self):
         top = ctk.CTkFrame(self.tab_stock)
@@ -103,7 +102,7 @@ class StockAppPro(ctk.CTk):
             q += " AND deposito = ?"
             p.append(dep)
         q += " GROUP BY deposito, producto ORDER BY deposito, producto"
-        conn = sqlite3.connect(DB_NAME)
+        conn = sqlite3.connect(self.db_name)
         cur = conn.cursor()
         cur.execute(q, p)
         for deposito, prod, det, ing, sal, stock in cur.fetchall():
@@ -112,206 +111,51 @@ class StockAppPro(ctk.CTk):
             self.tree_stock.insert("", "end", values=(deposito, prod, det, f"{ing:g}", f"{sal:g}", f"{stock:g}", est), tags=tag)
         conn.close()
 
-    def armar_tab_movimientos(self):
-        card = ctk.CTkFrame(self.tab_mov)
-        card.pack(padx=20, pady=15, fill="x")
-        ctk.CTkLabel(card, text="Carga de Ingresos y Salidas Multi-Deposito", font=ctk.CTkFont(size=16, weight="bold")).grid(row=0, column=0, columnspan=4, pady=(12, 15), padx=15, sticky="w")
-        campos = [("Tipo de Movimiento:", 1, 0), ("Fecha (AAAA-MM-DD):", 1, 2), ("Producto *:", 2, 0), ("Detalles:", 2, 2), ("Deposito *:", 3, 0), ("Cantidad *:", 3, 2), ("Empresa:", 4, 0), ("Lugar:", 4, 2), ("Observaciones:", 5, 0)]
-        for txt, r, c in campos:
-            ctk.CTkLabel(card, text=txt).grid(row=r, column=c, padx=12, pady=6, sticky="w")
-        self.combo_tipo = ctk.CTkComboBox(card, values=["Ingreso", "Salida"], width=220)
-        self.combo_tipo.grid(row=1, column=1, padx=12, pady=6, sticky="w")
-        self.entry_fecha = ctk.CTkEntry(card, width=220)
-        self.entry_fecha.insert(0, datetime.now().strftime("%Y-%m-%d"))
-        self.entry_fecha.grid(row=1, column=3, padx=12, pady=6, sticky="w")
-        self.entry_producto = ctk.CTkEntry(card, width=220)
-        self.entry_producto.grid(row=2, column=1, padx=12, pady=6, sticky="w")
-        self.entry_detalles = ctk.CTkEntry(card, width=220)
-        self.entry_detalles.grid(row=2, column=3, padx=12, pady=6, sticky="w")
-        self.entry_deposito = ctk.CTkEntry(card, width=220)
-        self.entry_deposito.grid(row=3, column=1, padx=12, pady=6, sticky="w")
-        self.entry_cantidad = ctk.CTkEntry(card, width=220)
-        self.entry_cantidad.grid(row=3, column=3, padx=12, pady=6, sticky="w")
-        self.entry_empresa = ctk.CTkEntry(card, width=220)
-        self.entry_empresa.grid(row=4, column=1, padx=12, pady=6, sticky="w")
-        self.entry_lugar = ctk.CTkEntry(card, width=220)
-        self.entry_lugar.grid(row=4, column=3, padx=12, pady=6, sticky="w")
-        self.entry_obs = ctk.CTkEntry(card, width=590)
-        self.entry_obs.grid(row=5, column=1, columnspan=3, padx=12, pady=6, sticky="w")
-        ctk.CTkButton(card, text="Guardar Movimiento", height=38, width=240, command=self.guardar_movimiento).grid(row=6, column=0, columnspan=4, pady=18)
+    def exportar_stock_excel(self):
+        filas = [self.tree_stock.item(i)["values"] for i in self.tree_stock.get_children()]
+        if not filas:
+            messagebox.showwarning("Sin datos", "No hay stock para exportar.")
+            return
+        ruta = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")], initialfile=f"Stock_Actual_{datetime.now().strftime('%Y%m%d')}.xlsx")
+        if not ruta:
+            return
+        enc = ["Deposito", "Producto", "Detalles", "Total Ingresos", "Total Salidas", "Stock Actual", "Estado"]
+        generar_excel_formateado(ruta, "INVENTARIO VALORIZADO POR DEPOSITO", f"Filtro Deposito: {self.filtro_stock_dep.get()}", enc, filas)
+        messagebox.showinfo("Exportado", f"Inventario guardado en:\n{ruta}")
 
-    def guardar_movimiento(self):
-        tipo = self.combo_tipo.get()
-        fecha = self.entry_fecha.get().strip()
-        producto = self.entry_producto.get().strip()
-        detalles = self.entry_detalles.get().strip()
-        deposito = self.entry_deposito.get().strip()
-        empresa = self.entry_empresa.get().strip()
-        lugar = self.entry_lugar.get().strip()
-        obs = self.entry_obs.get().strip()
-        cant_txt = self.entry_cantidad.get().strip().replace(",", ".")
-        if not fecha or not producto or not deposito:
-            messagebox.showerror("Faltan datos", "Fecha, Producto y Deposito son obligatorios.")
-            return
-        try:
-            cantidad = float(cant_txt)
-            if cantidad <= 0:
-                raise ValueError
-        except ValueError:
-            messagebox.showerror("Cantidad invalida", "Ingresa un numero mayor a 0.")
-            return
-        conn = sqlite3.connect(DB_NAME)
+    def armar_tab_estadisticas(self):
+        kpi = ctk.CTkFrame(self.tab_stats)
+        kpi.pack(fill="x", padx=10, pady=8)
+        self.lbl_kpi_prod = ctk.CTkLabel(kpi, text="Productos distintos: 0", font=ctk.CTkFont(size=14, weight="bold"))
+        self.lbl_kpi_prod.pack(side="left", padx=25, pady=12)
+        self.lbl_kpi_dep = ctk.CTkLabel(kpi, text="Depositos activos: 0", font=ctk.CTkFont(size=14, weight="bold"))
+        self.lbl_kpi_dep.pack(side="left", padx=25, pady=12)
+        self.lbl_kpi_ing = ctk.CTkLabel(kpi, text="Total Ingresos: 0", font=ctk.CTkFont(size=14, weight="bold"), text_color="#2E8B57")
+        self.lbl_kpi_ing.pack(side="left", padx=25, pady=12)
+        self.lbl_kpi_sal = ctk.CTkLabel(kpi, text="Total Salidas: 0", font=ctk.CTkFont(size=14, weight="bold"), text_color="#C0392B")
+        self.lbl_kpi_sal.pack(side="left", padx=25, pady=12)
+        self.chart_container = ctk.CTkFrame(self.tab_stats)
+        self.chart_container.pack(fill="both", expand=True, padx=10, pady=8)
+
+    def actualizar_estadisticas(self):
+        conn = sqlite3.connect(self.db_name)
         cur = conn.cursor()
-        if tipo == "Salida":
-            cur.execute("SELECT COALESCE(SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE -cantidad END), 0) FROM movimientos WHERE deposito = ? AND producto = ?", (deposito, producto))
-            disp = cur.fetchone()[0]
-            if disp < cantidad:
-                conn.close()
-                messagebox.showwarning("Stock insuficiente", f"En '{deposito}' solo hay {disp:g} unidades.")
-                return
-        cur.execute("INSERT INTO movimientos (fecha, tipo, producto, detalles, deposito, empresa, lugar, cantidad, observaciones) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (fecha, tipo, producto, detalles, deposito, empresa, lugar, cantidad, obs))
-        conn.commit()
+        cur.execute("SELECT COUNT(DISTINCT producto), COUNT(DISTINCT deposito) FROM movimientos")
+        cp, cd = cur.fetchone()
+        cur.execute("SELECT COALESCE(SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE 0 END),0), COALESCE(SUM(CASE WHEN tipo='Salida' THEN cantidad ELSE 0 END),0) FROM movimientos")
+        ti, ts = cur.fetchone()
+        self.lbl_kpi_prod.configure(text=f"Productos distintos: {cp}")
+        self.lbl_kpi_dep.configure(text=f"Depositos activos: {cd}")
+        self.lbl_kpi_ing.configure(text=f"Total Ingresos: {ti:g}")
+        self.lbl_kpi_sal.configure(text=f"Total Salidas: {ts:g}")
+        cur.execute("SELECT deposito, SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE -cantidad END) AS stock FROM movimientos GROUP BY deposito ORDER BY stock DESC LIMIT 8")
+        d_dep = cur.fetchall()
+        cur.execute("SELECT producto, SUM(cantidad) AS total_sal FROM movimientos WHERE tipo='Salida' GROUP BY producto ORDER BY total_sal DESC LIMIT 6")
+        d_top = cur.fetchall()
         conn.close()
-        for c in (self.entry_producto, self.entry_detalles, self.entry_cantidad, self.entry_obs):
-            c.delete(0, "end")
-        self.refrescar_todo()
-        messagebox.showinfo("Registrado", f"{tipo} guardado correctamente en {deposito}.")
+        dibujar_graficos(self.chart_container, d_dep, d_top)
 
-    def armar_tab_historial(self):
-        f = ctk.CTkFrame(self.tab_hist)
-        f.pack(fill="x", padx=10, pady=6)
-ctk.CTkLabel(f, text="Desde:").grid(row=0, column=0, padx=5, pady=5)
-self.f_desde = ctk.CTkEntry(f, width=105, placeholder_text="2026-01-01")
-self.f_desde.grid(row=0, column=1, padx=5, pady=5)
-ctk.CTkLabel(f, text="Hasta:").grid(row=0, column=2, padx=5, pady=5)
-self.f_hasta = ctk.CTkEntry(f, width=105, placeholder_text="2026-12-31")
-self.f_hasta.grid(row=0, column=3, padx=5, pady=5)
-ctk.CTkLabel(f, text="Tipo:").grid(row=0, column=4, padx=5, pady=5)
-self.f_tipo = ctk.CTkComboBox(f, values=["Todos", "Ingreso", "Salida"], width=110)
-self.f_tipo.grid(row=0, column=5, padx=5, pady=5)
-ctk.CTkLabel(f, text="Deposito:").grid(row=0, column=6, padx=5, pady=5)
-self.filtro_hist_dep = ctk.CTkComboBox(f, values=["Todos"], width=140)
-self.filtro_hist_dep.grid(row=0, column=7, padx=5, pady=5)
-ctk.CTkLabel(f, text="Empresa:").grid(row=0, column=8, padx=5, pady=5)
-self.filtro_hist_emp = ctk.CTkComboBox(f, values=["Todas"], width=140)
-self.filtro_hist_emp.grid(row=0, column=9, padx=5, pady=5)
-ctk.CTkLabel(f, text="Lugar:").grid(row=1, column=0, padx=5, pady=5)
-self.filtro_hist_lug = ctk.CTkComboBox(f, values=["Todos"], width=140)
-self.filtro_hist_lug.grid(row=1, column=1, columnspan=2, padx=5, pady=5, sticky="w")
-ctk.CTkLabel(f, text="Texto:").grid(row=1, column=3, padx=5, pady=5)
-self.f_texto = ctk.CTkEntry(f, width=180, placeholder_text="Producto, detalle u obs...")
-self.f_texto.grid(row=1, column=4, columnspan=2, padx=5, pady=5, sticky="w")
-ctk.CTkButton(f, text="Filtrar", width=90, command=self.cargar_historial).grid(row=1, column=6, padx=5, pady=5)
-ctk.CTkButton(f, text="Limpiar", width=80, fg_color="gray40", command=self.limpiar_filtros_hist).grid(row=1, column=7, padx=5, pady=5)
-ctk.CTkButton(f, text="Exportar Excel", width=125, fg_color="#1D6F42", hover_color="#145230", command=self.exportar_historial_excel).grid(row=1, column=8, padx=5, pady=5)
-ctk.CTkButton(f, text="Importar Excel", width=125, fg_color="#B45F06", hover_color="#8A4804", command=lambda: importar_excel_a_db(DB_NAME, self.refrescar_todo)).grid(row=1, column=9, padx=5, pady=5)
-cols = ("id", "fecha", "tipo", "producto", "detalles", "deposito", "empresa", "lugar", "cantidad", "observaciones")
-self.tree_hist = ttk.Treeview(self.tab_hist, columns=cols, show="headings", height=20)
-anchos = {"id": 45, "fecha": 95, "tipo": 75, "producto": 150, "detalles": 150, "deposito": 120, "empresa": 120, "lugar": 110, "cantidad": 80, "observaciones": 180}
-for c in cols:
-self.tree_hist.heading(c, text=c.capitalize())
-self.tree_hist.column(c, width=anchos[c], anchor="center" if c in ("id", "fecha", "tipo", "cantidad") else "w")
-self.tree_hist.pack(fill="both", expand=True, padx=10, pady=8)
-def limpiar_filtros_hist(self):
-for w in (self.f_desde, self.f_hasta, self.f_texto):
-w.delete(0, "end")
-self.f_tipo.set("Todos")
-self.filtro_hist_dep.set("Todos")
-self.filtro_hist_emp.set("Todas")
-self.filtro_hist_lug.set("Todos")
-self.cargar_historial()
-def obtener_filtrados(self):
-q = "SELECT id, fecha, tipo, producto, detalles, deposito, empresa, lugar, cantidad, observaciones FROM movimientos WHERE 1=1"
-p = []
-if self.f_desde.get().strip():
-q += " AND fecha >= ?"
-p.append(self.f_desde.get().strip())
-if self.f_hasta.get().strip():
-q += " AND fecha <= ?"
-p.append(self.f_hasta.get().strip())
-if self.f_tipo.get() != "Todos":
-q += " AND tipo = ?"
-p.append(self.f_tipo.get())
-if self.filtro_hist_dep.get() != "Todos":
-q += " AND deposito = ?"
-p.append(self.filtro_hist_dep.get())
-if self.filtro_hist_emp.get() != "Todas":
-q += " AND empresa = ?"
-p.append(self.filtro_hist_emp.get())
-if self.filtro_hist_lug.get() != "Todos":
-q += " AND lugar = ?"
-p.append(self.filtro_hist_lug.get())
-if self.f_texto.get().strip():
-t = f"%{self.f_texto.get().strip()}%"
-q += " AND (producto LIKE ? OR detalles LIKE ? OR observaciones LIKE ?)"
-p.extend([t, t, t])
-q += " ORDER BY fecha DESC, id DESC"
-conn = sqlite3.connect(DB_NAME)
-cur = conn.cursor()
-cur.execute(q, p)
-rows = cur.fetchall()
-conn.close()
-return rows
-def cargar_historial(self):
-for item in self.tree_hist.get_children():
-self.tree_hist.delete(item)
-for r in self.obtener_filtrados():
-vals = list(r)
-vals[8] = f"{vals[8]:g}"
-self.tree_hist.insert("", "end", values=vals)
-def exportar_historial_excel(self):
-filas = self.obtener_filtrados()
-if not filas:
-messagebox.showwarning("Sin datos", "No hay movimientos para exportar.")
-return
-ruta = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")], initialfile=f"Movimientos_{datetime.now().strftime('%Y%m%d')}.xlsx")
-if not ruta:
-return
-enc = ["ID", "Fecha", "Tipo", "Producto", "Detalles", "Deposito", "Empresa", "Lugar", "Cantidad", "Observaciones"]
-sub = f"Deposito: {self.filtro_hist_dep.get()} | Empresa: {self.filtro_hist_emp.get()} | Lugar: {self.filtro_hist_lug.get()}"
-generar_excel_formateado(ruta, "INFORME DE MOVIMIENTOS DE STOCK", sub, enc, filas)
-messagebox.showinfo("Exportado", f"Informe guardado en:\n{ruta}")
-def exportar_stock_excel(self):
-filas = [self.tree_stock.item(i)["values"] for i in self.tree_stock.get_children()]
-if not filas:
-messagebox.showwarning("Sin datos", "No hay stock para exportar.")
-return
-ruta = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")], initialfile=f"Stock_Actual_{datetime.now().strftime('%Y%m%d')}.xlsx")
-if not ruta:
-return
-enc = ["Deposito", "Producto", "Detalles", "Total Ingresos", "Total Salidas", "Stock Actual", "Estado"]
-generar_excel_formateado(ruta, "INVENTARIO VALORIZADO POR DEPOSITO", f"Filtro Deposito: {self.filtro_stock_dep.get()}", enc, filas)
-messagebox.showinfo("Exportado", f"Inventario guardado en:\n{ruta}")
-def armar_tab_estadisticas(self):
-kpi = ctk.CTkFrame(self.tab_stats)
-kpi.pack(fill="x", padx=10, pady=8)
-self.lbl_kpi_prod = ctk.CTkLabel(kpi, text="Productos distintos: 0", font=ctk.CTkFont(size=14, weight="bold"))
-self.lbl_kpi_prod.pack(side="left", padx=25, pady=12)
-self.lbl_kpi_dep = ctk.CTkLabel(kpi, text="Depositos activos: 0", font=ctk.CTkFont(size=14, weight="bold"))
-self.lbl_kpi_dep.pack(side="left", padx=25, pady=12)
-self.lbl_kpi_ing = ctk.CTkLabel(kpi, text="Total Ingresos: 0", font=ctk.CTkFont(size=14, weight="bold"), text_color="#2E8B57")
-self.lbl_kpi_ing.pack(side="left", padx=25, pady=12)
-self.lbl_kpi_sal = ctk.CTkLabel(kpi, text="Total Salidas: 0", font=ctk.CTkFont(size=14, weight="bold"), text_color="#C0392B")
-self.lbl_kpi_sal.pack(side="left", padx=25, pady=12)
-self.chart_container = ctk.CTkFrame(self.tab_stats)
-self.chart_container.pack(fill="both", expand=True, padx=10, pady=8)
-def actualizar_estadisticas(self):
-conn = sqlite3.connect(DB_NAME)
-cur = conn.cursor()
-cur.execute("SELECT COUNT(DISTINCT producto), COUNT(DISTINCT deposito) FROM movimientos")
-cp, cd = cur.fetchone()
-cur.execute("SELECT COALESCE(SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE 0 END),0), COALESCE(SUM(CASE WHEN tipo='Salida' THEN cantidad ELSE 0 END),0) FROM movimientos")
-ti, ts = cur.fetchone()
-self.lbl_kpi_prod.configure(text=f"Productos distintos: {cp}")
-self.lbl_kpi_dep.configure(text=f"Depositos activos: {cd}")
-self.lbl_kpi_ing.configure(text=f"Total Ingresos: {ti:g}")
-self.lbl_kpi_sal.configure(text=f"Total Salidas: {ts:g}")
-cur.execute("SELECT deposito, SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE -cantidad END) AS stock FROM movimientos GROUP BY deposito ORDER BY stock DESC LIMIT 8")
-d_dep = cur.fetchall()
-cur.execute("SELECT producto, SUM(cantidad) AS total_sal FROM movimientos WHERE tipo='Salida' GROUP BY producto ORDER BY total_sal DESC LIMIT 6")
-d_top = cur.fetchall()
-conn.close()
-dibujar_graficos(self.chart_container, d_dep, d_top)
-if name == "main":
-app = StockAppPro()
-app.mainloop()
+
+if __name__ == "__main__":
+    app = StockAppPro()
+    app.mainloop()
