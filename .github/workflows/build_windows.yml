@@ -2,14 +2,15 @@ name: Compilar EXE para Windows
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - name: Descargar código
+      - name: Descargar codigo
         uses: actions/checkout@v4
 
       - name: Configurar Python
@@ -17,7 +18,7 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Instalar librerías y PyInstaller
+      - name: Instalar librerias y PyInstaller
         run: |
           pip install customtkinter openpyxl matplotlib pillow pyinstaller
 
