@@ -24,7 +24,6 @@ def armar_pestana_planta(app):
     t_col = sub.add("Colchon TK02 (Grafico)")
     t_nov = sub.add("Operadores y Novedades")
 
-    # --- 1. RAMALES DE ENTRADA + ENTRADA GENERAL TK03 ---
     fr = ctk.CTkFrame(t_ram)
     fr.pack(fill="x", padx=10, pady=5)
     ctk.CTkLabel(fr, text="Fecha:").grid(row=0, column=0, padx=4, pady=4)
@@ -66,7 +65,6 @@ def armar_pestana_planta(app):
         app.tree_ram.column(c, width=110, anchor="center")
     app.tree_ram.pack(fill="both", expand=True, padx=10, pady=6)
 
-    # --- 2. GRIFOS TK02 ---
     ft = ctk.CTkFrame(t_tk2)
     ft.pack(fill="x", padx=10, pady=5)
     ctk.CTkLabel(ft, text="Fecha:").grid(row=0, column=0, padx=4, pady=4)
@@ -112,7 +110,6 @@ def armar_pestana_planta(app):
         app.tree_tk2.column(c, width=95, anchor="center")
     app.tree_tk2.pack(fill="both", expand=True, padx=10, pady=6)
 
-    # --- 3. COLCHON TK02 ---
     fc = ctk.CTkFrame(t_col)
     fc.pack(fill="x", padx=10, pady=5)
     ctk.CTkLabel(fc, text="Fecha:").grid(row=0, column=0, padx=5, pady=4)
@@ -149,7 +146,6 @@ def armar_pestana_planta(app):
         app.tree_col.column(c, width=115, anchor="center")
     app.tree_col.pack(fill="both", expand=True, padx=10, pady=6)
 
-    # --- 4. OPERADORES Y NOVEDADES ---
     fn = ctk.CTkFrame(t_nov)
     fn.pack(fill="both", expand=True, padx=15, pady=10)
     ctk.CTkLabel(fn, text="Operadores de Turno (ej. Sandrini / Guerra):", font=("Segoe UI", 12, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
@@ -181,21 +177,22 @@ def guardar_colchon(app):
     conn.close()
     cargar_datos_planta(app)
     messagebox.showinfo("Guardado", f"Colchon guardado (% Corrida: {corrida}%).")
+
 def guardar_muestra(app, tabla_tipo):
     try:
         if tabla_tipo == "ramales":
-        f, h, item = app.ram_fecha.get().strip(), app.ram_hora.get().strip(), app.ram_nombre.get().strip()
-        s = float(app.ram_sol.get().strip().replace(",", ".") or 0)
-        a = float(app.ram_agu.get().strip().replace(",", ".") or 0)
-        e = float(app.ram_emu.get().strip().replace(",", ".") or 0)
-        obs = app.ram_obs.get().strip()
-        tot = round(s + a + e, 2)
-        conn = sqlite3.connect(app.db_partes)
-        cur = conn.cursor()
-        if item == "ENTRADA GENERAL TK03":
-            cur.execute("INSERT INTO tk03_entrada (fecha, solidos, agua, emulsion, total, obs) VALUES (?, ?, ?, ?, ?, ?)", (f, s, a, e, tot, obs))
-        else:
-            cur.execute("INSERT INTO ramales_calidad (fecha, hora, ramal, solidos, agua, emulsion, total, obs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (f, h, item, s, a, e, tot, obs))
+            f, h, item = app.ram_fecha.get().strip(), app.ram_hora.get().strip(), app.ram_nombre.get().strip()
+            s = float(app.ram_sol.get().strip().replace(",", ".") or 0)
+            a = float(app.ram_agu.get().strip().replace(",", ".") or 0)
+            e = float(app.ram_emu.get().strip().replace(",", ".") or 0)
+            obs = app.ram_obs.get().strip()
+            tot = round(s + a + e, 2)
+            conn = sqlite3.connect(app.db_partes)
+            cur = conn.cursor()
+            if item == "ENTRADA GENERAL TK03":
+                cur.execute("INSERT INTO tk03_entrada (fecha, solidos, agua, emulsion, total, obs) VALUES (?, ?, ?, ?, ?, ?)", (f, s, a, e, tot, obs))
+            else:
+                cur.execute("INSERT INTO ramales_calidad (fecha, hora, ramal, solidos, agua, emulsion, total, obs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (f, h, item, s, a, e, tot, obs))
         else:
             f, h, item = app.tk2_fecha.get().strip(), app.tk2_hora.get().strip(), app.tk2_grifo.get().strip()
             temp = float(app.tk2_temp.get().strip().replace(",", ".") or 0)
@@ -207,12 +204,13 @@ def guardar_muestra(app, tabla_tipo):
             conn = sqlite3.connect(app.db_partes)
             cur = conn.cursor()
             cur.execute("INSERT INTO tk02_grifos (fecha, hora, temp_c, grifo, solidos, agua, emulsion, total, obs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (f, h, temp, item, s, a, e, tot, obs))
-            conn.commit()
-            conn.close()
-cargar_datos_planta(app)
-    messagebox.showinfo("Guardado", f"Muestra de {item} registrada (Total: {tot}%).")
+        conn.commit()
+        conn.close()
+        cargar_datos_planta(app)
+        messagebox.showinfo("Guardado", f"Muestra de {item} registrada (Total: {tot}%).")
     except Exception:
         messagebox.showerror("Error", "Ingresa valores numericos validos.")
+
 def guardar_novedad_parte(app):
     f = app.pd_fecha_filtro.get().strip()
     ops = app.entry_operadores.get().strip()
@@ -223,33 +221,38 @@ def guardar_novedad_parte(app):
     conn.commit()
     conn.close()
     messagebox.showinfo("Guardado", f"Operadores y novedad guardados para el {f}.")
+
 def cargar_datos_planta(app):
     f = app.pd_fecha_filtro.get().strip() if hasattr(app, "pd_fecha_filtro") else datetime.now().strftime("%Y-%m-%d")
     conn = sqlite3.connect(app.db_partes)
     cur = conn.cursor()
+
     for i in app.tree_col.get_children():
         app.tree_col.delete(i)
-        cur.execute("SELECT fecha, tanque, altura_colchon, stock_petroleo, nivel_colchon, corrida_pct, obs FROM colchon_tk WHERE fecha = ? ORDER BY id DESC", (f,))
+    cur.execute("SELECT fecha, tanque, altura_colchon, stock_petroleo, nivel_colchon, corrida_pct, obs FROM colchon_tk WHERE fecha = ? ORDER BY id DESC", (f,))
     for r in cur.fetchall():
         app.tree_col.insert("", "end", values=list(r))
+
     for i in app.tree_ram.get_children():
         app.tree_ram.delete(i)
-        cur.execute("SELECT fecha, hora, ramal, solidos, agua, emulsion, total, obs FROM ramales_calidad WHERE fecha = ? ORDER BY id ASC", (f,))
+    cur.execute("SELECT fecha, hora, ramal, solidos, agua, emulsion, total, obs FROM ramales_calidad WHERE fecha = ? ORDER BY id ASC", (f,))
     for r in cur.fetchall():
         app.tree_ram.insert("", "end", values=list(r))
-        cur.execute("SELECT fecha, '', 'ENTRADA GENERAL TK03', solidos, agua, emulsion, total, obs FROM tk03_entrada WHERE fecha = ? ORDER BY id ASC", (f,))
+    cur.execute("SELECT fecha, '', 'ENTRADA GENERAL TK03', solidos, agua, emulsion, total, obs FROM tk03_entrada WHERE fecha = ? ORDER BY id ASC", (f,))
     for r in cur.fetchall():
         app.tree_ram.insert("", "end", values=list(r))
+
     for i in app.tree_tk2.get_children():
         app.tree_tk2.delete(i)
-        cur.execute("SELECT fecha, hora, temp_c, grifo, solidos, agua, emulsion, total, obs FROM tk02_grifos WHERE fecha = ? ORDER BY id ASC", (f,))
+    cur.execute("SELECT fecha, hora, temp_c, grifo, solidos, agua, emulsion, total, obs FROM tk02_grifos WHERE fecha = ? ORDER BY id ASC", (f,))
     for r in cur.fetchall():
         app.tree_tk2.insert("", "end", values=list(r))
-        cur.execute("SELECT operadores, novedad FROM obs_parte_diario WHERE fecha = ?", (f,))
-        nov = cur.fetchone()
-        app.entry_operadores.delete(0, "end")
-        app.txt_novedad_planta.delete("1.0", "end")
+
+    cur.execute("SELECT operadores, novedad FROM obs_parte_diario WHERE fecha = ?", (f,))
+    nov = cur.fetchone()
+    app.entry_operadores.delete(0, "end")
+    app.txt_novedad_planta.delete("1.0", "end")
     if nov:
-        app.entry_operadores.insert(0, nov.getitem(0) or "")
-        app.txt_novedad_planta.insert("1.0", nov.getitem(1) or "")
-conn.close()
+        app.entry_operadores.insert(0, nov.__getitem__(0) or "")
+        app.txt_novedad_planta.insert("1.0", nov.__getitem__(1) or "")
+    conn.close()
