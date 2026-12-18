@@ -1,7 +1,10 @@
+```python
 import os
 import json
 import sqlite3
+from tkinter import ttk
 import customtkinter as ctk
+from PIL import Image
 from excel_stats import actualizar_panel_estadisticas
 from tab_stock_stats import armar_pestana_stock, cargar_stock, armar_pestana_stats
 from tab_movimientos import armar_pestana_movimientos
@@ -24,10 +27,18 @@ class StockAppPro(ctk.CTk):
         ctk.set_default_color_theme("blue")
 
         self.title(self.cfg.get("titulo_app", "Control de Stock Pro - Multi-Origen"))
-        self.geometry("1300x760")
+        self.geometry("1320x780")
+        self.aplicar_estilo_tablas()
         self.init_db()
         self.crear_interfaz()
         self.refrescar_todo()
+
+    def aplicar_estilo_tablas(self):
+        style = ttk.Style()
+        style.theme_use("clam")
+        style.configure("Treeview", rowheight=28, font=("Segoe UI", 10), background="#FFFFFF", fieldbackground="#FFFFFF", foreground="#102A43")
+        style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"), background="#1B365D", foreground="#FFFFFF", relief="flat")
+        style.map("Treeview.Heading", background=[("active", "#243B53")])
 
     def cargar_config(self):
         if os.path.exists(self.cfg_file):
@@ -36,7 +47,7 @@ class StockAppPro(ctk.CTk):
                     return json.load(f)
             except Exception:
                 pass
-        return {"titulo_app": "Control de Stock Pro - Multi-Origen", "empresa_header": "Gestion de Inventario", "stock_minimo": 5, "tema": "System"}
+        return {"titulo_app": "Control de Stock Pro - Multi-Origen", "empresa_header": "Gestion de Inventario y Logistica", "stock_minimo": 5, "tema": "System"}
 
     def init_db(self):
         conn = sqlite3.connect(self.db_name)
@@ -47,8 +58,29 @@ class StockAppPro(ctk.CTk):
         conn.close()
 
     def crear_interfaz(self):
-        self.tabview = ctk.CTkTabview(self)
-        self.tabview.pack(fill="both", expand=True, padx=10, pady=10)
+        # Barra superior ejecutiva con logotipo
+        banner = ctk.CTkFrame(self, fg_color="#1B365D", corner_radius=10, height=68)
+        banner.pack(fill="x", padx=12, pady=(10, 4))
+        banner.pack_propagate(False)
+
+        logo_path = os.path.join(os.getcwd(), "logo.png")
+        if os.path.exists(logo_path):
+            try:
+                img_pil = Image.open(logo_path)
+                ctk_img = ctk.CTkImage(light_image=img_pil, dark_image=img_pil, size=(95, 48))
+                ctk.CTkLabel(banner, image=ctk_img, text="").pack(side="left", padx=(14, 6), pady=8)
+            except Exception:
+                pass
+
+        tit_box = ctk.CTkFrame(banner, fg_color="transparent")
+        tit_box.pack(side="left", padx=12, pady=8)
+        self.lbl_banner_tit = ctk.CTkLabel(tit_box, text=self.cfg.get("titulo_app", "Control de Stock Pro"), font=ctk.CTkFont(family="Segoe UI", size=18, weight="bold"), text_color="#FFFFFF")
+        self.lbl_banner_tit.pack(anchor="w")
+        self.lbl_banner_sub = ctk.CTkLabel(tit_box, text=self.cfg.get("empresa_header", "Gestion de Inventario y Logistica"), font=ctk.CTkFont(family="Segoe UI", size=12), text_color="#BCCCDC")
+        self.lbl_banner_sub.pack(anchor="w")
+
+        self.tabview = ctk.CTkTabview(self, segmented_button_selected_color="#1B365D", segmented_button_selected_hover_color="#243B53")
+        self.tabview.pack(fill="both", expand=True, padx=12, pady=(4, 12))
         self.tab_stock = self.tabview.add("1. Stock por Origen")
         self.tab_mov = self.tabview.add("2. Entradas y Salidas")
         self.tab_hist = self.tabview.add("3. Historial y Filtros")
@@ -72,6 +104,8 @@ class StockAppPro(ctk.CTk):
         return vals
 
     def refrescar_todo(self):
+        self.lbl_banner_tit.configure(text=self.cfg.get("titulo_app", "Control de Stock Pro"))
+        self.lbl_banner_sub.configure(text=self.cfg.get("empresa_header", ""))
         prods = self.obtener_unicos("productos", "nombre")
         origenes = self.obtener_unicos("movimientos", "origen")
         destinos = self.obtener_unicos("movimientos", "destino")
