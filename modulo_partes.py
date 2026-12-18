@@ -1,3 +1,4 @@
+from generador_mensual_excel import exportar_libro_mensual_rdls
 from planta_calidad import armar_pestana_planta, cargar_datos_planta
 import sqlite3
 from datetime import datetime, timedelta
@@ -9,7 +10,7 @@ from puntos_dosificacion import armar_pestana_puntos, cargar_puntos_y_historial
 def init_db_partes(db_partes):
     conn = sqlite3.connect(db_partes)
     cur = conn.cursor()
-    cur.execute("CREATE TABLE IF NOT EXISTS puntos_dosif (punto TEXT PRIMARY KEY, empresa TEXT, yacimiento TEXT, detalle TEXT, producto TEXT, litros_dia REAL DEFAULT 0, factor_cm REAL DEFAULT 10.83)")
+    cur.execute("CREATE TABLE IF NOT EXISTS puntos_dosif (punto TEXT PRIMARY KEY, colector TEXT, empresa TEXT, yacimiento TEXT, producto TEXT, litros_dia REAL DEFAULT 0, ppm REAL DEFAULT 0, factor_cm REAL DEFAULT 10.83, id_orden INTEGER DEFAULT 0)")
     cur.execute("CREATE TABLE IF NOT EXISTS historial_setpoints (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha_hora TEXT, punto TEXT, empresa TEXT, yacimiento TEXT, producto TEXT, litros_dia REAL, neta_m3 REAL, ppm REAL)")
     cur.execute("CREATE TABLE IF NOT EXISTS mediciones_skid (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, hora TEXT NOT NULL, punto TEXT NOT NULL, empresa TEXT, yacimiento TEXT, producto TEXT, cm_ini REAL NOT NULL, stk_ini REAL NOT NULL, cm_fin REAL NOT NULL, stk_fin REAL NOT NULL, consumo_real REAL NOT NULL, dosis_24hs REAL NOT NULL, objetivo_dia REAL NOT NULL, desvio REAL NOT NULL, cm_relleno REAL NOT NULL, stk_con_relleno REAL NOT NULL, observacion TEXT)")
     conn.commit()
@@ -262,15 +263,13 @@ def cargar_tabla_pd(app):
         app.tree_pd.insert("", "end", values=list(r))
 
 def exportar_pd(app):
-    filas = obtener_filas_parte(app)
-    if not filas:
-        messagebox.showwarning("Sin datos", "No hay mediciones en esta fecha para exportar.")
-        return
     f = app.pd_fecha_filtro.get().strip()
-    emp = app.pd_emp_filtro.get()
-    ruta = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=list((("Excel", "*.xlsx"),)), initialfile=f"Parte_Diario_RDLS_{f}.xlsx")
+    mes = f.__getitem__(slice(0, 7))
+    ruta = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=list((("Excel", "*.xlsx"),)), initialfile=f"Parte_Diario_Mensual_{mes}.xlsx")
     if ruta:
-        generar_parte_diario_xlsx(ruta, f, f"Empresa: {emp}", filas, app.cfg.get("empresa_header", "RDLS"), app.db_partes, abrir_auto=True)
+        ok = exportar_libro_mensual_rdls(ruta, mes, app.db_partes, abrir_auto=True)
+        if not ok:
+            messagebox.showwarning("Sin datos", f"No hay registros cargados en el mes {mes}.")
 
 def vista_previa_pd(app):
     filas = obtener_filas_parte(app)
