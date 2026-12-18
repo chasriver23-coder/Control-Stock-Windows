@@ -22,7 +22,7 @@ jobs:
         run: |
           pip install customtkinter openpyxl matplotlib pillow pyinstaller
 
-        - name: Generar ejecutable de Windows
+      - name: Generar ejecutable de Windows
         run: |
           pyinstaller --noconsole --onefile --paths . --collect-all customtkinter --hidden-import modulo_partes --hidden-import puntos_dosificacion --hidden-import planta_calidad --hidden-import parte_diario_excel --hidden-import generador_mensual_excel --hidden-import skid_calculos --name ControlStockPro app_stock.py
 
