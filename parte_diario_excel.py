@@ -20,14 +20,14 @@ def generar_parte_diario_xlsx(ruta, fecha_parte, filtro_texto, filas, empresa_ti
         except Exception:
             pass
 
-    ws.merge_cells("B1:L1")
-    ws.__getitem__("B1").value = f"PARTE DIARIO DE DOSIFICACION QUIMICA - {empresa_titulo}"
+    ws.merge_cells("B1:P1")
+    ws.__getitem__("B1").value = f"PARTE DIARIO DE DOSIFICACION Y NIVELES DE SKID - {empresa_titulo}"
     ws.__getitem__("B1").font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
     ws.__getitem__("B1").fill = PatternFill(start_color="1B365D", end_color="1B365D", fill_type="solid")
     ws.__getitem__("B1").alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions.__getitem__(1).height = 32
 
-    ws.merge_cells("B2:L2")
+    ws.merge_cells("B2:P2")
     ws.__getitem__("B2").value = f"Fecha del Parte: {fecha_parte}   |   Filtro: {filtro_texto}   |   Rincon de los Sauces"
     ws.__getitem__("B2").font = Font(name="Calibri", size=10, bold=True, color="1B365D")
     ws.__getitem__("B2").fill = PatternFill(start_color="D9E2EC", end_color="D9E2EC", fill_type="solid")
@@ -38,7 +38,12 @@ def generar_parte_diario_xlsx(ruta, fecha_parte, filtro_texto, filas, empresa_ti
     hfill = PatternFill(start_color="243B53", end_color="243B53", fill_type="solid")
     hfont = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
 
-    enc = list(("Hora", "Empresa", "Yacimiento", "Punto Dosif.", "Producto Quimico", "cm Ant.", "cm Act.", "Cons. Real (L)", "Dosis 24hs (L)", "Objetivo (L/d)", "Desvio (L)", "Observaciones"))
+    enc = list((
+        "Hora", "Empresa", "Yacimiento", "Punto Dosif.", "Producto Quimico",
+        "cm Ini.", "Stock Ini (L)", "cm Fin.", "Stock Fin (L)",
+        "Cons. Real (L)", "Dosis 24hs (L)", "Objetivo (L/d)", "Desvio (L)",
+        "cm Relleno", "Stock c/Relleno (L)", "Observaciones"
+    ))
     for ci, t in enumerate(enc, start=1):
         c = ws.cell(row=4, column=ci, value=t)
         c.fill = hfill
@@ -56,13 +61,13 @@ def generar_parte_diario_xlsx(ruta, fecha_parte, filtro_texto, filas, empresa_ti
                 c.fill = fpar
 
     fila_pie = len(filas) + 7
-    ws.merge_cells(f"A{fila_pie}:E{fila_pie}")
+    ws.merge_cells(f"A{fila_pie}:F{fila_pie}")
     ws.cell(row=fila_pie, column=1, value="____________________________________\nRECORREDOR / OPERADOR (Firma y Aclaracion)").alignment = Alignment(horizontal="center")
-    ws.merge_cells(f"G{fila_pie}:L{fila_pie}")
-    ws.cell(row=fila_pie, column=7, value="____________________________________\nSUPERVISION / CLIENTE (Firma y Aclaracion)").alignment = Alignment(horizontal="center")
+    ws.merge_cells(f"I{fila_pie}:P{fila_pie}")
+    ws.cell(row=fila_pie, column=9, value="____________________________________\nSUPERVISION / CLIENTE (Firma y Aclaracion)").alignment = Alignment(horizontal="center")
     ws.row_dimensions.__getitem__(fila_pie).height = 34
 
-    anchos = list((9, 16, 16, 15, 22, 10, 10, 14, 14, 14, 12, 28))
+    anchos = list((8, 15, 15, 14, 20, 9, 13, 9, 13, 13, 13, 13, 11, 10, 17, 26))
     for idx, w in enumerate(anchos, start=1):
         ws.column_dimensions.__getitem__(openpyxl.utils.get_column_letter(idx)).width = w
 
@@ -79,7 +84,7 @@ def previsualizar_parte(app, fecha_p, filtro_txt, filas):
         return
     win = ctk.CTkToplevel(app)
     win.title(f"Vista Previa Parte Diario - {fecha_p}")
-    win.geometry("1220x640")
+    win.geometry("1280x650")
     win.grab_set()
 
     hdr = ctk.CTkFrame(win, fg_color="#1B365D", corner_radius=8)
@@ -87,11 +92,11 @@ def previsualizar_parte(app, fecha_p, filtro_txt, filas):
     ctk.CTkLabel(hdr, text=f"PARTE DIARIO DE DOSIFICACION - {fecha_p}", font=ctk.CTkFont(size=17, weight="bold"), text_color="white").pack(pady=(10, 2))
     ctk.CTkLabel(hdr, text=f"Filtro: {filtro_txt}  |  Registros: {len(filas)}", font=ctk.CTkFont(size=12), text_color="#D9E2EC").pack(pady=(0, 10))
 
-    cols = ("Hora", "Empresa", "Yacimiento", "Punto", "Producto", "cm Ant", "cm Act", "Real (L)", "24hs (L)", "Obj (L/d)", "Desvio", "Obs")
+    cols = ("Hora", "Empresa", "Yacimiento", "Punto", "Producto", "cm Ini", "Stk Ini", "cm Fin", "Stk Fin", "Real(L)", "24hs(L)", "Obj", "Desv", "cm Rell", "Stk Final+Rell", "Obs")
     tree = ttk.Treeview(win, columns=cols, show="headings")
     for c in cols:
         tree.heading(c, text=c)
-        tree.column(c, width=95, anchor="center")
+        tree.column(c, width=78, anchor="center")
     for r in filas:
         tree.insert("", "end", values=list(r))
     tree.pack(fill="both", expand=True, padx=12, pady=6)
