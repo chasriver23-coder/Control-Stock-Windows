@@ -211,4 +211,26 @@ def dibujar_graficos(container, tipo_grafico, d_ori, d_top, d_linea):
     canvas = FigureCanvasTkAgg(fig, master=container)
     canvas.draw()
     canvas.get_tk_widget().pack(fill="both", expand=True)
+def actualizar_panel_estadisticas(app):
+    conn = sqlite3.connect(app.db_name)
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(DISTINCT producto), COUNT(DISTINCT origen) FROM movimientos")
+    cp, co = cur.fetchone()
+    cur.execute("SELECT COALESCE(SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE 0 END),0), COALESCE(SUM(CASE WHEN tipo='Salida' THEN cantidad ELSE 0 END),0) FROM movimientos")
+    ti, ts = cur.fetchone()
+
+    app.lbl_kpi_prod.configure(text=f"Productos: {cp}")
+    app.lbl_kpi_ori.configure(text=f"Origenes: {co}")
+    app.lbl_kpi_ing.configure(text=f"Total Ingresos: {ti:g}")
+    app.lbl_kpi_sal.configure(text=f"Total Salidas: {ts:g}")
+
+    cur.execute("SELECT origen, SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE -cantidad END) AS stock FROM movimientos GROUP BY origen ORDER BY stock DESC LIMIT 8")
+    d_ori = cur.fetchall()
+    cur.execute("SELECT producto, SUM(cantidad) AS total_sal FROM movimientos WHERE tipo='Salida' GROUP BY producto ORDER BY total_sal DESC LIMIT 6")
+    d_top = cur.fetchall()
+    cur.execute("SELECT fecha, SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE 0 END), SUM(CASE WHEN tipo='Salida' THEN cantidad ELSE 0 END) FROM movimientos GROUP BY fecha ORDER BY fecha ASC LIMIT 25")
+    d_linea = cur.fetchall()
+    conn.close()
+
+    dibujar_graficos(app.chart_container, app.combo_grafico.get(), d_ori, d_top, d_linea)
 
