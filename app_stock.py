@@ -4,7 +4,7 @@ import sqlite3
 from datetime import datetime
 from tkinter import ttk, messagebox, filedialog
 import customtkinter as ctk
-from excel_stats import generar_excel_formateado, dibujar_graficos, imprimir_informe_excel, compartir_stock_correo
+from excel_stats import generar_excel_formateado, imprimir_informe_excel, compartir_stock_correo, actualizar_panel_estadisticas
 from tab_movimientos import armar_pestana_movimientos
 from tab_historial import armar_pestana_historial, cargar_hist
 from tab_catalogos_config import armar_pestana_productos, cargar_catalogo_productos, armar_pestana_opciones
@@ -42,13 +42,8 @@ class StockAppPro(ctk.CTk):
     def init_db(self):
         conn = sqlite3.connect(self.db_name)
         cur = conn.cursor()
-        cur.execute("""CREATE TABLE IF NOT EXISTS productos (
-            nombre TEXT PRIMARY KEY, descripcion TEXT, categoria TEXT)""")
-        cur.execute("""CREATE TABLE IF NOT EXISTS movimientos (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, tipo TEXT NOT NULL,
-            producto TEXT NOT NULL, detalles TEXT, origen TEXT NOT NULL, destino TEXT,
-            lugar TEXT, cantidad REAL NOT NULL, remito TEXT, transporta TEXT,
-            contacto TEXT, observaciones TEXT)""")
+        cur.execute("CREATE TABLE IF NOT EXISTS productos (nombre TEXT PRIMARY KEY, descripcion TEXT, categoria TEXT)")
+        cur.execute("CREATE TABLE IF NOT EXISTS movimientos (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, tipo TEXT NOT NULL, producto TEXT NOT NULL, detalles TEXT, origen TEXT NOT NULL, destino TEXT, lugar TEXT, cantidad REAL NOT NULL, remito TEXT, transporta TEXT, contacto TEXT, observaciones TEXT)")
         conn.commit()
         conn.close()
 
@@ -98,7 +93,7 @@ class StockAppPro(ctk.CTk):
         self.cargar_stock_actual()
         cargar_hist(self)
         cargar_catalogo_productos(self)
-        self.actualizar_estadisticas()
+        actualizar_panel_estadisticas(self)
 
     def armar_tab_stock(self):
         top = ctk.CTkFrame(self.tab_stock)
@@ -184,33 +179,14 @@ class StockAppPro(ctk.CTk):
         self.lbl_kpi_ori = ctk.CTkLabel(kpi, text="Origenes: 0", font=ctk.CTkFont(size=14, weight="bold"))
         self.lbl_kpi_ori.pack(side="left", padx=20, pady=10)
         self.lbl_kpi_ing = ctk.CTkLabel(kpi, text="Ingresos: 0", font=ctk.CTkFont(size=14, weight="bold"), text_color="#2E8B57")
-self.lbl_kpi_ing.pack(side="left", padx=20, pady=10)
-self.lbl_kpi_sal = ctk.CTkLabel(kpi, text="Salidas: 0", font=ctk.CTkFont(size=14, weight="bold"), text_color="#C0392B")
-self.lbl_kpi_sal.pack(side="left", padx=20, pady=10)
-ctk.CTkLabel(kpi, text="Tipo de Grafico:").pack(side="right", padx=(5, 15))
-self.combo_grafico = ctk.CTkComboBox(kpi, values=["Columnas", "Lineas"], width=130, command=lambda _: self.actualizar_estadisticas())
-self.combo_grafico.pack(side="right", padx=5)
-self.chart_container = ctk.CTkFrame(self.tab_stats)
-self.chart_container.pack(fill="both", expand=True, padx=10, pady=8)
-def actualizar_estadisticas(self):
-conn = sqlite3.connect(self.db_name)
-cur = conn.cursor()
-cur.execute("SELECT COUNT(DISTINCT producto), COUNT(DISTINCT origen) FROM movimientos")
-cp, co = cur.fetchone()
-cur.execute("SELECT COALESCE(SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE 0 END),0), COALESCE(SUM(CASE WHEN tipo='Salida' THEN cantidad ELSE 0 END),0) FROM movimientos")
-ti, ts = cur.fetchone()
-self.lbl_kpi_prod.configure(text=f"Productos: {cp}")
-self.lbl_kpi_ori.configure(text=f"Origenes: {co}")
-self.lbl_kpi_ing.configure(text=f"Total Ingresos: {ti:g}")
-self.lbl_kpi_sal.configure(text=f"Total Salidas: {ts:g}")
-cur.execute("SELECT origen, SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE -cantidad END) AS stock FROM movimientos GROUP BY origen ORDER BY stock DESC LIMIT 8")
-d_ori = cur.fetchall()
-cur.execute("SELECT producto, SUM(cantidad) AS total_sal FROM movimientos WHERE tipo='Salida' GROUP BY producto ORDER BY total_sal DESC LIMIT 6")
-d_top = cur.fetchall()
-cur.execute("SELECT fecha, SUM(CASE WHEN tipo='Ingreso' THEN cantidad ELSE 0 END), SUM(CASE WHEN tipo='Salida' THEN cantidad ELSE 0 END) FROM movimientos GROUP BY fecha ORDER BY fecha ASC LIMIT 25")
-d_linea = cur.fetchall()
-conn.close()
-dibujar_graficos(self.chart_container, self.combo_grafico.get(), d_ori, d_top, d_linea)
-if name == "main":
+        self.lbl_kpi_ing.pack(side="left", padx=20, pady=10)
+        self.lbl_kpi_sal = ctk.CTkLabel(kpi, text="Salidas: 0", font=ctk.CTkFont(size=14, weight="bold"), text_color="#C0392B")
+        self.lbl_kpi_sal.pack(side="left", padx=20, pady=10)
+        ctk.CTkLabel(kpi, text="Tipo de Grafico:").pack(side="right", padx=(5, 15))
+        self.combo_grafico = ctk.CTkComboBox(kpi, values=["Columnas", "Lineas"], width=130, command=lambda _: actualizar_panel_estadisticas(self))
+        self.combo_grafico.pack(side="right", padx=5)
+        self.chart_container = ctk.CTkFrame(self.tab_stats)
+        self.chart_container.pack(fill="both", expand=True, padx=10, pady=8)
+        if name == "main":
 app = StockAppPro()
 app.mainloop()
