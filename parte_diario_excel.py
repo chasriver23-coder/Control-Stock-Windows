@@ -5,10 +5,10 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.drawing.image import Image as XLImage
 
-def generar_parte_diario_xlsx(ruta, fecha_parte, punto_filtro, ingresos, salidas, empresa_titulo, abrir_auto=True):
+def generar_parte_diario_xlsx(ruta, fecha_parte, filtro_texto, filas, empresa_titulo, abrir_auto=True):
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = "IMPRIMIR"
+    ws.title = "PARTE DIARIO"
 
     logo = os.path.join(os.getcwd(), "logo.png")
     if os.path.exists(logo):
@@ -20,81 +20,49 @@ def generar_parte_diario_xlsx(ruta, fecha_parte, punto_filtro, ingresos, salidas
         except Exception:
             pass
 
-    ws.merge_cells("B1:I1")
-    ws.__getitem__("B1").value = f"PARTE DIARIO DE OPERACIONES Y DOSIFICACION - {empresa_titulo}"
+    ws.merge_cells("B1:L1")
+    ws.__getitem__("B1").value = f"PARTE DIARIO DE DOSIFICACION QUIMICA - {empresa_titulo}"
     ws.__getitem__("B1").font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
     ws.__getitem__("B1").fill = PatternFill(start_color="1B365D", end_color="1B365D", fill_type="solid")
     ws.__getitem__("B1").alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions.__getitem__(1).height = 32
 
-    ws.merge_cells("B2:I2")
-    ws.__getitem__("B2").value = f"Fecha del Parte: {fecha_parte}   |   Punto / Bateria: {punto_filtro}   |   Rincon de los Sauces"
+    ws.merge_cells("B2:L2")
+    ws.__getitem__("B2").value = f"Fecha del Parte: {fecha_parte}   |   Filtro: {filtro_texto}   |   Rincon de los Sauces"
     ws.__getitem__("B2").font = Font(name="Calibri", size=10, bold=True, color="1B365D")
     ws.__getitem__("B2").fill = PatternFill(start_color="D9E2EC", end_color="D9E2EC", fill_type="solid")
     ws.__getitem__("B2").alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions.__getitem__(2).height = 22
 
     borde = Border(left=Side(style="thin", color="829AB1"), right=Side(style="thin", color="829AB1"), top=Side(style="thin", color="829AB1"), bottom=Side(style="thin", color="829AB1"))
-    hfill_ing = PatternFill(start_color="1D6F42", end_color="1D6F42", fill_type="solid")
-    hfill_sal = PatternFill(start_color="243B53", end_color="243B53", fill_type="solid")
+    hfill = PatternFill(start_color="243B53", end_color="243B53", fill_type="solid")
     hfont = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
 
-    enc = list(("Hora", "Punto / Bateria", "Material", "Detalle", "Consumo Real", "Dosis 24hs", "Unidad", "Comp./Empresa", "Observaciones"))
-
-    # Bloque 1: INGRESOS DEL DIA
-    ws.merge_cells("A4:I4")
-    ws.__getitem__("A4").value = "1. INGRESOS DEL DIA"
-    ws.__getitem__("A4").font = Font(name="Calibri", size=11, bold=True, color="1D6F42")
+    enc = list(("Hora", "Empresa", "Yacimiento", "Punto Dosif.", "Producto Quimico", "cm Ant.", "cm Act.", "Cons. Real (L)", "Dosis 24hs (L)", "Objetivo (L/d)", "Desvio (L)", "Observaciones"))
     for ci, t in enumerate(enc, start=1):
-        c = ws.cell(row=5, column=ci, value=t)
-        c.fill = hfill_ing
+        c = ws.cell(row=4, column=ci, value=t)
+        c.fill = hfill
         c.font = hfont
         c.alignment = Alignment(horizontal="center", vertical="center")
         c.border = borde
+    ws.row_dimensions.__getitem__(4).height = 24
 
-    fila = 6
-    for r in ingresos:
+    fpar = PatternFill(start_color="F0F4F8", end_color="F0F4F8", fill_type="solid")
+    for idx_r, r in enumerate(filas, start=5):
         for ci, v in enumerate(r, start=1):
-            c = ws.cell(row=fila, column=ci, value=v)
+            c = ws.cell(row=idx_r, column=ci, value=v)
             c.border = borde
-        fila += 1
-    if not ingresos:
-        ws.merge_cells(f"A{fila}:I{fila}")
-        ws.cell(row=fila, column=1, value="Sin ingresos registrados en esta fecha.").border = borde
-        fila += 1
+            if idx_r % 2 == 0:
+                c.fill = fpar
 
-    # Bloque 2: DOSIFICACION Y SALIDAS DEL DIA
-    fila += 1
-    ws.merge_cells(f"A{fila}:I{fila}")
-    ws.cell(row=fila, column=1, value="2. DOSIFICACION Y SALIDAS DEL DIA (REAL vs 24 HS)").font = Font(name="Calibri", size=11, bold=True, color="1B365D")
-    fila += 1
-    for ci, t in enumerate(enc, start=1):
-        c = ws.cell(row=fila, column=ci, value=t)
-        c.fill = hfill_sal
-        c.font = hfont
-        c.alignment = Alignment(horizontal="center", vertical="center")
-        c.border = borde
+    fila_pie = len(filas) + 7
+    ws.merge_cells(f"A{fila_pie}:E{fila_pie}")
+    ws.cell(row=fila_pie, column=1, value="____________________________________\nRECORREDOR / OPERADOR (Firma y Aclaracion)").alignment = Alignment(horizontal="center")
+    ws.merge_cells(f"G{fila_pie}:L{fila_pie}")
+    ws.cell(row=fila_pie, column=7, value="____________________________________\nSUPERVISION / CLIENTE (Firma y Aclaracion)").alignment = Alignment(horizontal="center")
+    ws.row_dimensions.__getitem__(fila_pie).height = 34
 
-    fila += 1
-    for r in salidas:
-        for ci, v in enumerate(r, start=1):
-            c = ws.cell(row=fila, column=ci, value=v)
-            c.border = borde
-        fila += 1
-    if not salidas:
-        ws.merge_cells(f"A{fila}:I{fila}")
-        ws.cell(row=fila, column=1, value="Sin dosificaciones ni salidas en esta fecha.").border = borde
-        fila += 1
-
-    # Pie de Firmas
-    fila += 2
-    ws.merge_cells(f"A{fila}:D{fila}")
-    ws.cell(row=fila, column=1, value="_______________________________\nENTREGO (Firma y Aclaracion)").alignment = Alignment(horizontal="center")
-    ws.merge_cells(f"F{fila}:I{fila}")
-    ws.cell(row=fila, column=6, value="_______________________________\nRECIBIO / CONFORME (Firma y Aclaracion)").alignment = Alignment(horizontal="center")
-    ws.row_dimensions.__getitem__(fila).height = 34
-
-    anchos = list((10, 16, 22, 22, 14, 14, 9, 20, 30))
+    anchos = list((9, 16, 16, 15, 22, 10, 10, 14, 14, 14, 12, 28))
     for idx, w in enumerate(anchos, start=1):
         ws.column_dimensions.__getitem__(openpyxl.utils.get_column_letter(idx)).width = w
 
@@ -105,31 +73,32 @@ def generar_parte_diario_xlsx(ruta, fecha_parte, punto_filtro, ingresos, salidas
         except Exception:
             pass
 
-def previsualizar_parte(app, fecha_p, punto_f, ingresos, salidas):
+def previsualizar_parte(app, fecha_p, filtro_txt, filas):
+    if not filas:
+        messagebox.showwarning("Sin datos", "No hay mediciones registradas en esta fecha para previsualizar.")
+        return
     win = ctk.CTkToplevel(app)
     win.title(f"Vista Previa Parte Diario - {fecha_p}")
-    win.geometry("1120x640")
+    win.geometry("1220x640")
     win.grab_set()
 
     hdr = ctk.CTkFrame(win, fg_color="#1B365D", corner_radius=8)
     hdr.pack(fill="x", padx=12, pady=(12, 6))
-    ctk.CTkLabel(hdr, text=f"PARTE DIARIO RDLS - {fecha_p}", font=ctk.CTkFont(size=17, weight="bold"), text_color="white").pack(pady=(10, 2))
-    ctk.CTkLabel(hdr, text=f"Punto/Bateria: {punto_f}  |  Ingresos: {len(ingresos)}  |  Dosificaciones/Salidas: {len(salidas)}", font=ctk.CTkFont(size=12), text_color="#D9E2EC").pack(pady=(0, 10))
+    ctk.CTkLabel(hdr, text=f"PARTE DIARIO DE DOSIFICACION - {fecha_p}", font=ctk.CTkFont(size=17, weight="bold"), text_color="white").pack(pady=(10, 2))
+    ctk.CTkLabel(hdr, text=f"Filtro: {filtro_txt}  |  Registros: {len(filas)}", font=ctk.CTkFont(size=12), text_color="#D9E2EC").pack(pady=(0, 10))
 
-    cols = ("Tipo", "Hora", "Punto", "Material", "Detalle", "Cons. Real", "Dosis 24hs", "Unidad", "Comp./Empresa", "Observaciones")
+    cols = ("Hora", "Empresa", "Yacimiento", "Punto", "Producto", "cm Ant", "cm Act", "Real (L)", "24hs (L)", "Obj (L/d)", "Desvio", "Obs")
     tree = ttk.Treeview(win, columns=cols, show="headings")
     for c in cols:
         tree.heading(c, text=c)
-        tree.column(c, width=105, anchor="center")
-    for r in ingresos:
-        tree.insert("", "end", values=list(("INGRESO",)) + list(r))
-    for r in salidas:
-        tree.insert("", "end", values=list(("DOSIF/SALIDA",)) + list(r))
+        tree.column(c, width=95, anchor="center")
+    for r in filas:
+        tree.insert("", "end", values=list(r))
     tree.pack(fill="both", expand=True, padx=12, pady=6)
 
     def mandar_impresora():
         tmp = os.path.join(app.app_dir, f"Parte_Imprimir_{fecha_p}.xlsx")
-        generar_parte_diario_xlsx(tmp, fecha_p, punto_f, ingresos, salidas, app.cfg.get("empresa_header", "RDLS"), abrir_auto=False)
+        generar_parte_diario_xlsx(tmp, fecha_p, filtro_txt, filas, app.cfg.get("empresa_header", "RDLS"), abrir_auto=False)
         try:
             os.startfile(tmp, "print")
             messagebox.showinfo("Imprimiendo", "Parte Diario enviado a la impresora.")
@@ -142,3 +111,4 @@ def previsualizar_parte(app, fecha_p, punto_f, ingresos, salidas):
     btns.pack(fill="x", padx=12, pady=10)
     ctk.CTkButton(btns, text="Imprimir Parte Ahora", width=180, height=36, fg_color="#1D6F42", command=mandar_impresora).pack(side="right", padx=6)
     ctk.CTkButton(btns, text="Cerrar", width=120, height=36, fg_color="gray40", command=win.destroy).pack(side="right", padx=6)
+
