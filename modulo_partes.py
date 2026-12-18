@@ -1,3 +1,4 @@
+from planta_calidad import armar_pestana_planta, cargar_datos_planta
 import sqlite3
 from datetime import datetime, timedelta
 from tkinter import ttk, messagebox, filedialog
@@ -21,6 +22,8 @@ def armar_sistema_partes(app):
 
     app.pd_tab_carga = sub_tabs.add("1. Carga Diaria Skid (cm) y Parte Diario")
     app.pd_tab_puntos = sub_tabs.add("2. Puntos de Dosificacion y Coeficientes")
+        app.pd_tab_planta = sub_tabs.add("3. Colchon, Ramales, TK02 y Novedades")
+    armar_pestana_planta(app)
 
     armar_pestana_puntos(app)
     cargar_puntos_y_historial(app)
@@ -227,6 +230,7 @@ def registrar_medicion_skid(app):
     app.pd_fecha_filtro.insert(0, f_str)
     mostrar_info_punto(app, pto)
     cargar_tabla_pd(app)
+    cargar_datos_planta(app)
     messagebox.showinfo(
         "Medicion Registrada",
         f"Stock Inicial: {stk_ini:g} L ({cm_ini:g} cm)\n"
@@ -266,7 +270,7 @@ def exportar_pd(app):
     emp = app.pd_emp_filtro.get()
     ruta = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=list((("Excel", "*.xlsx"),)), initialfile=f"Parte_Diario_RDLS_{f}.xlsx")
     if ruta:
-        generar_parte_diario_xlsx(ruta, f, f"Empresa: {emp}", filas, app.cfg.get("empresa_header", "RDLS"), abrir_auto=True)
+        generar_parte_diario_xlsx(ruta, f, f"Empresa: {emp}", filas, app.cfg.get("empresa_header", "RDLS"), app.db_partes, abrir_auto=True)
 
 def vista_previa_pd(app):
     filas = obtener_filas_parte(app)
