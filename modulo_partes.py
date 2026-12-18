@@ -92,4 +92,164 @@ def armar_sistema_partes(app):
     app.refrescar_lista_puntos_carga = lambda: refrescar_puntos_pd(app)
     refrescar_puntos_pd(app)
     cargar_tabla_pd(app)
+def refrescar_puntos_pd(app):
+    conn = sqlite3.connect(app.db_partes)
+    cur = conn.cursor()
+    cur.execute("SELECT punto FROM puntos_dosif ORDER BY punto")
+    pts = list(r.__getitem__(0) for r in cur.fetchall())
+    cur.execute("SELECT DISTINCT empresa FROM puntos_dosif WHERE empresa != '' ORDER BY empresa")
+    emps = list(r.__getitem__(0) for r in cur.fetchall())
+    conn.close()
+    app.pd_punto.configure(values=pts if pts else list(("",)))
+    app.pd_emp_filtro.configure(values=list(("Todas",)) + emps)
+    if pts and not app.pd_punto.get():
+        app.pd_punto.set(pts.__getitem__(0))
+        mostrar_info_punto(app, pts.__getitem__(0))
+
+def mostrar_info_punto(app, pto):
+    conn = sqlite3.connect(app.db_partes)
+    cur = conn.cursor()
+    cur.execute("SELECT empresa, yacimiento, producto, litros_dia, factor_cm FROM puntos_dosif WHERE punto = ?", (pto,))
+    info = cur.fetchone()
+    cur.execute("SELECT fecha, hora, cm_actual FROM mediciones_cm WHERE punto = ? ORDER BY fecha DESC, hora DESC, id DESC LIMIT 1", (pto,))
+    ult = cur.fetchone()
+    conn.close()
+    if info:
+        ult_txt = f"Ultima lectura: {ult.__getitem__(2):g} cm ({ult.__getitem__(0)} {ult.__getitem__(1)})" if ult else "Sin lecturas previas (primera carga fijara nivel base)"
+        app.lbl_info_punto.configure(text=f"Empresa: {info.__getitem__(0)} | Yacimiento: {info.__getitem__(1)} | Quimico: {info.__getitem__(2)} | Objetivo: {info.__getitem__(3):g} Lts/dia | Factor: {info.__getitem__(4):g} L/cm  -->  {ult_txt}")
+
+def registrar_medicion_cm(app):
+    pto = app.pd_punto.get().strip()
+    f_str = app.pd_fecha_carga.get().strip()
+    h_str = app.pd_hora_carga.get().strip()
+    obs = app.pd_obs.get().strip()
+    try:
+        dt_actual = datetime.strptime(f"{f_str} {h_str}", "%Y-%m-%d %H:%M")
+        cm_actual = float(app.pd_cm.get().strip().replace(",", "."))
+    except Exception:
+        messagebox.showerror("Dato invalido", "Verifica Fecha (AAAA-MM-DD), Hora (HH:MM) y Altura en cm.")
+        return
+
+    conn = sqlite3.connect(app.db_partes)
+    cur = conn.cursor()
+    cur.execute("SELECT empresa, yacimiento, producto, litros_dia, factor_cm FROM puntos_dosif WHERE punto = ?", (pto,))
+    p_info = cur.fetchone()
+    if not p_info:
+        conn.close()
+        messagebox.showerror("Punto inexistente", "Primero carga el punto en la pestana '2. Puntos de Dosificacion y Setpoints'.")
+        return
+
+    emp, yac, prod, obj_dia, factor_cm = p_info
+    cur.execute("SELECT fecha, hora, cm_actual FROM mediciones_cm WHERE punto = ? ORDER BY fecha DESC, hora DESC, id DESC LIMIT 1", (pto,))
+    ult = cur.fetchone()
+
+    # Si es primera lectura o recarga de tanque, solo registra el nuevo nivel cm
+    if not ult or app.chk_recarga.get() == 1:
+        nota = "Recarga / Nivel inicial registrado" if app.chk_recarga.get() == 1 else "Lectura inicial de nivel"
+        cur.execute(
+            "INSERT INTO mediciones_cm (fecha, hora, punto, empresa, yacimiento, producto, cm_anterior, cm_actual, consumo_real, dosis_24hs, objetivo_dia, desvio, es_recarga, observacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 0, 1, ?)",
+            (f_str, h_str, pto, emp, yac, prod, cm_actual, cm_actual, obj_dia, f"{nota}. {obs}".strip())
+        )
+        conn.commit()
+        conn.close()
+        app.pd_cm.delete(0, "end")
+        app.chk_recarga.deselect()
+        mostrar_info_punto(app, pto)
+        cargar_tabla_pd(app)
+        messagebox.showinfo("Nivel registrado", f"Nivel base fijado en {cm_actual:g} cm para {pto}.")
+        return
+
+    dt_ant = datetime.strptime(f"{ult.__getitem__(0)} {ult.__getitem__(1)}", "%Y-%m-%d %H:%M")
+    cm_ant = ult.__getitem__(2)
+    if dt_actual <= dt_ant:
+        conn.close()
+        messagebox.showerror("Fecha/Hora invalida", f"La medicion debe ser posterior a la ultima ({ult.__getitem__(0)} {ult.__getitem__(1)}).")
+        return
+    if cm_actual > cm_ant:
+        conn.close()
+        messagebox.showwarning("Nivel mayor al anterior", f"La altura ({cm_actual:g} cm) es mayor a la anterior ({cm_ant:g} cm). Si cargaron quimico en el tanque, tilda la casilla 'Es recarga / llenado de tanque'.")
+        return
+
+    cm_diff = cm_ant - cm_actual
+    consumo_total_lts = round(cm_diff * factor_cm, 2)
+    horas_totales = (dt_actual - dt_ant).total_seconds() / 3600.0
+    dosis_24hs = round((consumo_total_lts / horas_totales) * 24.0, 2)
+    desvio_24hs = round(dosis_24hs - obj_dia, 2)
+    dias_diff = (dt_actual.date() - dt_ant.date()).days
+
+    if app.chk_prorrateo.get() == 1 and dias_diff >= 1:
+        cm_por_hora = cm_diff / horas_totales
+        cm_cursor = cm_ant
+        for i in range(1, dias_diff + 1):
+            dia_obj = dt_ant.date() + timedelta(days=i)
+            if i < dias_diff:
+                horas_dia = 24.0
+                hora_reg = dt_ant.strftime("%H:%M")
+            else:
+                horas_dia = horas_totales - (24.0 * (dias_diff - 1))
+                hora_reg = h_str
+            cm_sig = round(cm_cursor - (cm_por_hora * horas_dia), 2) if i < dias_diff else cm_actual
+            real_dia = round((consumo_total_lts / horas_totales) * horas_dia, 2)
+            nota = f"Prorrateo {horas_totales:.1f}hs ({cm_diff:g}cm={consumo_total_lts:g}L). {obs}".strip()
+            cur.execute(
+                "INSERT INTO mediciones_cm (fecha, hora, punto, empresa, yacimiento, producto, cm_anterior, cm_actual, consumo_real, dosis_24hs, objetivo_dia, desvio, es_recarga, observacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+                (dia_obj.strftime("%Y-%m-%d"), hora_reg, pto, emp, yac, prod, round(cm_cursor, 2), cm_sig, real_dia, dosis_24hs, obj_dia, desvio_24hs, nota)
+            )
+            cm_cursor = cm_sig
+    else:
+        nota = f"Tramo {horas_totales:.1f}hs ({cm_diff:g}cm). {obs}".strip()
+        cur.execute(
+            "INSERT INTO mediciones_cm (fecha, hora, punto, empresa, yacimiento, producto, cm_anterior, cm_actual, consumo_real, dosis_24hs, objetivo_dia, desvio, es_recarga, observacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+            (f_str, h_str, pto, emp, yac, prod, cm_ant, cm_actual, consumo_total_lts, dosis_24hs, obj_dia, desvio_24hs, nota)
+        )
+
+    conn.commit()
+    conn.close()
+    app.pd_cm.delete(0, "end")
+    app.pd_obs.delete(0, "end")
+    app.pd_fecha_filtro.delete(0, "end")
+    app.pd_fecha_filtro.insert(0, f_str)
+    mostrar_info_punto(app, pto)
+    cargar_tabla_pd(app)
+    messagebox.showinfo("Medicion Registrada", f"Diferencia: {cm_diff:g} cm ({consumo_total_lts:g} Lts)\nDosis normalizada a 24hs: {dosis_24hs:g} Lts/dia (Objetivo: {obj_dia:g} Lts/dia)")
+
+def obtener_filas_parte(app):
+    f = app.pd_fecha_filtro.get().strip()
+    emp = app.pd_emp_filtro.get()
+    q = "SELECT hora, empresa, yacimiento, punto, producto, cm_anterior, cm_actual, consumo_real, dosis_24hs, objetivo_dia, desvio, observacion FROM mediciones_cm WHERE fecha = ?"
+    params = list((f,))
+    if emp and emp != "Todas":
+        q += " AND empresa = ?"
+        params.append(emp)
+    q += " ORDER BY empresa, punto, hora, id"
+    conn = sqlite3.connect(app.db_partes)
+    cur = conn.cursor()
+    cur.execute(q, params)
+    rows = cur.fetchall()
+    conn.close()
+    return rows
+
+def cargar_tabla_pd(app):
+    for i in app.tree_pd.get_children():
+        app.tree_pd.delete(i)
+    for r in obtener_filas_parte(app):
+        app.tree_pd.insert("", "end", values=list(r))
+
+def exportar_pd(app):
+    filas = obtener_filas_parte(app)
+    if not filas:
+        messagebox.showwarning("Sin datos", "No hay mediciones en esta fecha para exportar.")
+        return
+    f = app.pd_fecha_filtro.get().strip()
+    emp = app.pd_emp_filtro.get()
+    ruta = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=list((("Excel", "*.xlsx"),)), initialfile=f"Parte_Diario_RDLS_{f}.xlsx")
+    if ruta:
+        generar_parte_diario_xlsx(ruta, f, f"Empresa: {emp}", filas, app.cfg.get("empresa_header", "RDLS"), abrir_auto=True)
+
+def vista_previa_pd(app):
+    filas = obtener_filas_parte(app)
+    f = app.pd_fecha_filtro.get().strip()
+    emp = app.pd_emp_filtro.get()
+    previsualizar_parte(app, f, f"Empresa: {emp}", filas)
+
 
