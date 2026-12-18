@@ -179,14 +179,19 @@ class StockAppPro(ctk.CTk):
         self.combo_destino.configure(values=destinos if destinos else list(("",)))
         self.combo_lugar.configure(values=lugares if lugares else list(("",)))
         self.combo_transporta.configure(values=transp if transp else list(("",)))
+        self.combo_lugar.configure(values=lugares if lugares else list(("",)))
+        self.combo_transporta.configure(values=transp if transp else list(("",)))
+
         self.filtro_stock_ori.configure(values=list(("Todos",)) + origenes)
         self.filtro_hist_ori.configure(values=list(("Todos",)) + origenes)
         self.filtro_hist_dest.configure(values=list(("Todos",)) + destinos)
         self.filtro_hist_lug.configure(values=list(("Todos",)) + lugares)
+
         cargar_stock(self)
         cargar_hist(self)
         cargar_catalogo_productos(self)
         actualizar_panel_estadisticas(self)
-        if name == "main":
-app = StockAppPro()
-app.mainloop()
+
+if __name__ == "__main__":
+    app = StockAppPro()
+    app.mainloop()
