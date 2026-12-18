@@ -87,14 +87,12 @@ class StockAppPro(ctk.CTk):
         self.tab_stats = self.tabview.add("4. Estadisticas y Graficos")
         self.tab_prod = self.tabview.add("5. Catalogo Productos")
         self.tab_cfg = self.tabview.add("6. Opciones Avanzadas")
-
         armar_pestana_stock(self)
         armar_pestana_movimientos(self)
         armar_pestana_historial(self)
         armar_pestana_stats(self)
         armar_pestana_productos(self)
         armar_pestana_opciones(self)
-
     def obtener_unicos(self, tabla, col):
         conn = sqlite3.connect(self.db_name)
         cur = conn.cursor()
@@ -102,7 +100,6 @@ class StockAppPro(ctk.CTk):
         vals = [r[0] for r in cur.fetchall()]
         conn.close()
         return vals
-
     def refrescar_todo(self):
         self.lbl_banner_tit.configure(text=self.cfg.get("titulo_app", "Control de Stock Pro"))
         self.lbl_banner_sub.configure(text=self.cfg.get("empresa_header", ""))
