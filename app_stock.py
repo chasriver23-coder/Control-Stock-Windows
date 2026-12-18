@@ -97,7 +97,7 @@ class StockAppPro(ctk.CTk):
         conn = sqlite3.connect(self.db_name)
         cur = conn.cursor()
         cur.execute(f"SELECT DISTINCT {col} FROM {tabla} WHERE {col} IS NOT NULL AND {col} != '' ORDER BY {col}")
-        vals = [r[0] for r in cur.fetchall()]
+        vals = list(r.__getitem__(0) for r in cur.fetchall())
         conn.close()
         return vals
     def refrescar_todo(self):
