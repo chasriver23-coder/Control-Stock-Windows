@@ -1,15 +1,15 @@
 import os
-import sqlite3
 import subprocess
 import urllib.parse
 import webbrowser
 from datetime import datetime
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox
 import customtkinter as ctk
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.drawing.image import Image as XLImage
 from graficos import dibujar_graficos, actualizar_panel_estadisticas
+from excel_import import importar_excel_a_db
 
 
 def generar_excel_formateado(ruta, titulo, subtitulo, enc, filas, abrir_auto=True):
@@ -29,18 +29,18 @@ def generar_excel_formateado(ruta, titulo, subtitulo, enc, filas, abrir_auto=Tru
 
     ucol = openpyxl.utils.get_column_letter(len(enc))
     ws.merge_cells(f"B1:{ucol}1")
-    ws["B1"] = titulo
-    ws["B1"].font = Font(name="Calibri", size=16, bold=True, color="FFFFFF")
-    ws["B1"].fill = PatternFill(start_color="1B365D", end_color="1B365D", fill_type="solid")
-    ws["B1"].alignment = Alignment(horizontal="center", vertical="center")
-    ws.row_dimensions[1].height = 34
+    ws.__getitem__("B1").value = titulo
+    ws.__getitem__("B1").font = Font(name="Calibri", size=16, bold=True, color="FFFFFF")
+    ws.__getitem__("B1").fill = PatternFill(start_color="1B365D", end_color="1B365D", fill_type="solid")
+    ws.__getitem__("B1").alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions.__getitem__(1).height = 34
 
     ws.merge_cells(f"B2:{ucol}2")
-    ws["B2"] = f"Emitido: {datetime.now().strftime('%d/%m/%Y %H:%M')}  |  {subtitulo}"
-    ws["B2"].font = Font(name="Calibri", size=10, italic=True, color="1B365D")
-    ws["B2"].fill = PatternFill(start_color="D9E2EC", end_color="D9E2EC", fill_type="solid")
-    ws["B2"].alignment = Alignment(horizontal="center", vertical="center")
-    ws.row_dimensions[2].height = 22
+    ws.__getitem__("B2").value = f"Emitido: {datetime.now().strftime('%d/%m/%Y %H:%M')}  |  {subtitulo}"
+    ws.__getitem__("B2").font = Font(name="Calibri", size=10, italic=True, color="1B365D")
+    ws.__getitem__("B2").fill = PatternFill(start_color="D9E2EC", end_color="D9E2EC", fill_type="solid")
+    ws.__getitem__("B2").alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions.__getitem__(2).height = 22
 
     hfill = PatternFill(start_color="243B53", end_color="243B53", fill_type="solid")
     hfont = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
@@ -52,7 +52,7 @@ def generar_excel_formateado(ruta, titulo, subtitulo, enc, filas, abrir_auto=Tru
         c.font = hfont
         c.alignment = Alignment(horizontal="center", vertical="center")
         c.border = borde
-    ws.row_dimensions[4].height = 25
+    ws.row_dimensions.__getitem__(4).height = 25
 
     fpar = PatternFill(start_color="F0F4F8", end_color="F0F4F8", fill_type="solid")
     for ri, fila in enumerate(filas, start=5):
@@ -65,7 +65,7 @@ def generar_excel_formateado(ruta, titulo, subtitulo, enc, filas, abrir_auto=Tru
     for ci in range(1, len(enc) + 1):
         cl = openpyxl.utils.get_column_letter(ci)
         ml = max((len(str(ws.cell(row=r, column=ci).value or "")) for r in range(4, len(filas) + 5)), default=12)
-        ws.column_dimensions[cl].width = min(ml + 5, 42)
+        ws.column_dimensions.__getitem__(cl).width = min(ml + 5, 42)
 
     wb.save(ruta)
     if abrir_auto:
@@ -80,7 +80,7 @@ def imprimir_informe_excel(app, titulo, subtitulo, enc, filas):
         messagebox.showwarning("Sin datos", "No hay registros visibles para previsualizar.")
         return
     win = ctk.CTkToplevel(app)
-    win.title(f"Vista Previa de Impresion - {titulo}")
+    win.title(f"Vista Previa - {titulo}")
     win.geometry("1020x620")
     win.grab_set()
 
@@ -127,56 +127,8 @@ def compartir_stock_correo(app, enc, filas):
     cuerpo = f"Adjunto informe de stock actualizado.\n\nArchivo generado en:\n{adjunto}"
     try:
         ps_cmd = f"$ol = New-Object -ComObject Outlook.Application; $m = $ol.CreateItem(0); $m.Subject = '{asunto}'; $m.Body = 'Adjunto informe de stock por Origen.'; $m.Attachments.Add('{adjunto}'); $m.Display()"
-        subprocess.Popen(["powershell", "-WindowStyle", "Hidden", "-Command", ps_cmd])
+        subprocess.Popen(list(("powershell", "-WindowStyle", "Hidden", "-Command", ps_cmd)))
         messagebox.showinfo("Correo listo", "Se abrio un borrador en Outlook con el Excel adjunto.")
     except Exception:
         webbrowser.open(f"mailto:?subject={urllib.parse.quote(asunto)}&body={urllib.parse.quote(cuerpo)}")
         os.startfile(app.app_dir)
-
-
-def importar_excel_a_db(db_name, callback_refrescar):
-    ruta = filedialog.askopenfilename(filetypes=[("Excel", "*.xlsx")])
-    if not ruta:
-        return
-    try:
-        wb = openpyxl.load_workbook(ruta, data_only=True)
-        ws = wb.active
-        fini, mapa = None, {}
-        for r in range(1, 15):
-            vals = [str(ws.cell(row=r, column=c).value or "").strip().lower() for c in range(1, ws.max_column + 1)]
-            if "fecha" in vals and "producto" in vals:
-                fini = r + 1
-                mapa = {nom: idx for idx, nom in enumerate(vals, start=1)}
-                break
-        if not fini:
-            messagebox.showerror("Error", "El Excel debe tener columnas: Fecha, Tipo, Producto, Origen y Cantidad.")
-            return
-        conn = sqlite3.connect(db_name)
-        cur = conn.cursor()
-        imp = 0
-        for r in range(fini, ws.max_row + 1):
-            prod = ws.cell(row=r, column=mapa.get("producto", 0)).value
-            cant = ws.cell(row=r, column=mapa.get("cantidad", 0)).value
-            if not prod or cant is None:
-                continue
-            fraw = ws.cell(row=r, column=mapa.get("fecha", 0)).value
-            fecha = fraw.strftime("%Y-%m-%d") if isinstance(fraw, datetime) else str(fraw or datetime.now().strftime("%Y-%m-%d"))[:10]
-            tipo = str(ws.cell(row=r, column=mapa.get("tipo", 0)).value or "Ingreso").strip().capitalize()
-            tipo = tipo if tipo in ("Ingreso", "Salida") else "Ingreso"
-            det = str(ws.cell(row=r, column=mapa.get("detalles", 0)).value or "")
-            ori = str(ws.cell(row=r, column=mapa.get("origen", mapa.get("deposito", 0))).value or "General").strip()
-            dest = str(ws.cell(row=r, column=mapa.get("destino", mapa.get("empresa", 0))).value or "")
-            lug = str(ws.cell(row=r, column=mapa.get("lugar", 0)).value or "")
-            rem = str(ws.cell(row=r, column=mapa.get("remito", 0)).value or "")
-            tra = str(ws.cell(row=r, column=mapa.get("transporta", 0)).value or "")
-            con = str(ws.cell(row=r, column=mapa.get("contacto", 0)).value or "")
-            obs = str(ws.cell(row=r, column=mapa.get("observaciones", 0)).value or "")
-            cur.execute("INSERT INTO movimientos (fecha, tipo, producto, detalles, origen, destino, lugar, cantidad, remito, transporta, contacto, observaciones) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (fecha, tipo, str(prod).strip(), det, ori, dest, lug, float(cant), rem, tra, con, obs))
-            imp += 1
-        conn.commit()
-        conn.close()
-        callback_refrescar()
-        messagebox.showinfo("Listo", f"Se importaron {imp} movimientos.")
-    except Exception as e:
-        messagebox.showerror("Error", str(e))
-
