@@ -25,7 +25,7 @@ class StockAppPro(ctk.CTk):
         ctk.set_default_color_theme("blue")
 
         self.title(self.cfg.get("titulo_app", "Control de Stock Pro - Multi-Origen"))
-        self.geometry("1320x780")
+        self.geometry("1340x790")
         self.aplicar_estilo_tablas()
         self.aplicar_estilo_botones_3d()
         self.init_db()
@@ -71,34 +71,62 @@ class StockAppPro(ctk.CTk):
         conn.close()
 
     def crear_interfaz(self):
-        banner = ctk.CTkFrame(self, fg_color="#1B365D", corner_radius=10, height=68)
-        banner.pack(fill="x", padx=12, pady=(10, 4))
+        banner = ctk.CTkFrame(self, fg_color="#1B365D", corner_radius=10, height=64)
+        banner.pack(fill="x", padx=12, pady=(10, 6))
         banner.pack_propagate(False)
 
         logo_path = os.path.join(os.getcwd(), "logo.png")
         if os.path.exists(logo_path):
             try:
                 img_pil = Image.open(logo_path)
-                ctk_img = ctk.CTkImage(light_image=img_pil, dark_image=img_pil, size=(95, 48))
+                ctk_img = ctk.CTkImage(light_image=img_pil, dark_image=img_pil, size=(92, 46))
                 ctk.CTkLabel(banner, image=ctk_img, text="").pack(side="left", padx=(14, 6), pady=8)
             except Exception:
                 pass
 
         tit_box = ctk.CTkFrame(banner, fg_color="transparent")
-        tit_box.pack(side="left", padx=12, pady=8)
+        tit_box.pack(side="left", padx=12, pady=6)
         self.lbl_banner_tit = ctk.CTkLabel(tit_box, text=self.cfg.get("titulo_app", "Control de Stock Pro"), font=ctk.CTkFont(family="Segoe UI", size=18, weight="bold"), text_color="#FFFFFF")
         self.lbl_banner_tit.pack(anchor="w")
         self.lbl_banner_sub = ctk.CTkLabel(tit_box, text=self.cfg.get("empresa_header", "Gestion de Inventario y Logistica"), font=ctk.CTkFont(family="Segoe UI", size=12), text_color="#BCCCDC")
         self.lbl_banner_sub.pack(anchor="w")
 
-        self.tabview = ctk.CTkTabview(self, segmented_button_selected_color="#1B365D", segmented_button_selected_hover_color="#243B53")
-        self.tabview.pack(fill="both", expand=True, padx=12, pady=(4, 12))
-        self.tab_stock = self.tabview.add("1. Stock por Origen")
-        self.tab_mov = self.tabview.add("2. Entradas y Salidas")
-        self.tab_hist = self.tabview.add("3. Historial y Filtros")
-        self.tab_stats = self.tabview.add("4. Estadisticas y Graficos")
-        self.tab_prod = self.tabview.add("5. Catalogo Productos")
-        self.tab_cfg = self.tabview.add("6. Opciones Avanzadas")
+        # Barra de navegacion ejecutiva con botones 3D Pro
+        nav_bar = ctk.CTkFrame(self, fg_color="#243B53", corner_radius=10, height=54)
+        nav_bar.pack(fill="x", padx=12, pady=(0, 6))
+        nav_bar.pack_propagate(False)
+
+        self.contenedor = ctk.CTkFrame(self, corner_radius=10)
+        self.contenedor.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+
+        self.tab_stock = ctk.CTkFrame(self.contenedor, fg_color="transparent")
+        self.tab_mov = ctk.CTkFrame(self.contenedor, fg_color="transparent")
+        self.tab_hist = ctk.CTkFrame(self.contenedor, fg_color="transparent")
+        self.tab_stats = ctk.CTkFrame(self.contenedor, fg_color="transparent")
+        self.tab_prod = ctk.CTkFrame(self.contenedor, fg_color="transparent")
+        self.tab_cfg = ctk.CTkFrame(self.contenedor, fg_color="transparent")
+
+        self.secciones = {
+            "stock": self.tab_stock, "mov": self.tab_mov, "hist": self.tab_hist,
+            "stats": self.tab_stats, "prod": self.tab_prod, "cfg": self.tab_cfg
+        }
+        self.botones_menu = {}
+        items_menu = list((
+            ("stock", "Stock por Origen"),
+            ("mov", "Entradas y Salidas"),
+            ("hist", "Historial y Filtros"),
+            ("stats", "Estadisticas"),
+            ("prod", "Catalogo Productos"),
+            ("cfg", "Opciones Pro")
+        ))
+
+        for clave, texto in items_menu:
+            btn = ctk.CTkButton(
+                nav_bar, text=texto, height=38, corner_radius=9, border_width=2,
+                font=("Segoe UI", 12, "bold"), command=lambda k=clave: self.cambiar_seccion(k)
+            )
+            btn.pack(side="left", expand=True, fill="x", padx=5, pady=8)
+            self.botones_menu.__setitem__(clave, btn)
 
         armar_pestana_stock(self)
         armar_pestana_movimientos(self)
@@ -106,6 +134,17 @@ class StockAppPro(ctk.CTk):
         armar_pestana_stats(self)
         armar_pestana_productos(self)
         armar_pestana_opciones(self)
+        self.cambiar_seccion("stock")
+
+    def cambiar_seccion(self, clave_activa):
+        for clave, frame in self.secciones.items():
+            frame.pack_forget()
+            btn = self.botones_menu.__getitem__(clave)
+            if clave == clave_activa:
+                btn.configure(fg_color="#1D6F42", hover_color="#145230", border_color="#A3E4D7", text_color="#FFFFFF")
+            else:
+                btn.configure(fg_color="#334E68", hover_color="#486581", border_color="#829AB1", text_color="#F0F4F8")
+        self.secciones.__getitem__(clave_activa).pack(fill="both", expand=True)
 
     def obtener_unicos(self, tabla, col):
         conn = sqlite3.connect(self.db_name)
