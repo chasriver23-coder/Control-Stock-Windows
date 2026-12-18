@@ -13,7 +13,6 @@ from tab_catalogos_config import armar_pestana_productos, cargar_catalogo_produc
 APP_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "ControlStockProV2")
 os.makedirs(APP_DIR, exist_ok=True)
 
-
 class StockAppPro(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -28,6 +27,7 @@ class StockAppPro(ctk.CTk):
         self.title(self.cfg.get("titulo_app", "Control de Stock Pro - Multi-Origen"))
         self.geometry("1320x780")
         self.aplicar_estilo_tablas()
+        self.aplicar_estilo_botones_3d()
         self.init_db()
         self.crear_interfaz()
         self.refrescar_todo()
@@ -37,7 +37,21 @@ class StockAppPro(ctk.CTk):
         style.theme_use("clam")
         style.configure("Treeview", rowheight=28, font=("Segoe UI", 10), background="#FFFFFF", fieldbackground="#FFFFFF", foreground="#102A43")
         style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"), background="#1B365D", foreground="#FFFFFF", relief="flat")
-        style.map("Treeview.Heading", background=[("active", "#243B53")])
+        style.map("Treeview.Heading", background=list((("active", "#243B53"),)))
+
+    def aplicar_estilo_botones_3d(self):
+        orig_init = ctk.CTkButton.__init__
+
+        def boton_3d_init(btn_self, *args, **kwargs):
+            kwargs.setdefault("corner_radius", 10)
+            kwargs.setdefault("border_width", 2)
+            kwargs.setdefault("border_color", "#9FB3C8")
+            kwargs.setdefault("font", ("Segoe UI", 12, "bold"))
+            orig_init(btn_self, *args, **kwargs)
+            btn_self.bind("<ButtonPress-1>", lambda e: btn_self.configure(border_width=1, border_color="#102A43"), add="+")
+            btn_self.bind("<ButtonRelease-1>", lambda e: btn_self.configure(border_width=2, border_color="#9FB3C8"), add="+")
+
+        ctk.CTkButton.__init__ = boton_3d_init
 
     def cargar_config(self):
         if os.path.exists(self.cfg_file):
@@ -57,7 +71,6 @@ class StockAppPro(ctk.CTk):
         conn.close()
 
     def crear_interfaz(self):
-        # Barra superior ejecutiva con logotipo
         banner = ctk.CTkFrame(self, fg_color="#1B365D", corner_radius=10, height=68)
         banner.pack(fill="x", padx=12, pady=(10, 4))
         banner.pack_propagate(False)
@@ -86,12 +99,14 @@ class StockAppPro(ctk.CTk):
         self.tab_stats = self.tabview.add("4. Estadisticas y Graficos")
         self.tab_prod = self.tabview.add("5. Catalogo Productos")
         self.tab_cfg = self.tabview.add("6. Opciones Avanzadas")
+
         armar_pestana_stock(self)
         armar_pestana_movimientos(self)
         armar_pestana_historial(self)
         armar_pestana_stats(self)
         armar_pestana_productos(self)
         armar_pestana_opciones(self)
+
     def obtener_unicos(self, tabla, col):
         conn = sqlite3.connect(self.db_name)
         cur = conn.cursor()
@@ -99,6 +114,7 @@ class StockAppPro(ctk.CTk):
         vals = list(r.__getitem__(0) for r in cur.fetchall())
         conn.close()
         return vals
+
     def refrescar_todo(self):
         self.lbl_banner_tit.configure(text=self.cfg.get("titulo_app", "Control de Stock Pro"))
         self.lbl_banner_sub.configure(text=self.cfg.get("empresa_header", ""))
@@ -108,22 +124,21 @@ class StockAppPro(ctk.CTk):
         lugares = self.obtener_unicos("movimientos", "lugar")
         transp = self.obtener_unicos("movimientos", "transporta")
 
-        self.combo_producto.configure(values=prods if prods else [""])
-        self.combo_origen.configure(values=origenes if origenes else [""])
-        self.combo_destino.configure(values=destinos if destinos else [""])
-        self.combo_lugar.configure(values=lugares if lugares else [""])
-        self.combo_transporta.configure(values=transp if transp else [""])
+        self.combo_producto.configure(values=prods if prods else list(("",)))
+        self.combo_origen.configure(values=origenes if origenes else list(("",)))
+        self.combo_destino.configure(values=destinos if destinos else list(("",)))
+        self.combo_lugar.configure(values=lugares if lugares else list(("",)))
+        self.combo_transporta.configure(values=transp if transp else list(("",)))
 
-        self.filtro_stock_ori.configure(values=["Todos"] + origenes)
-        self.filtro_hist_ori.configure(values=["Todos"] + origenes)
-        self.filtro_hist_dest.configure(values=["Todos"] + destinos)
-        self.filtro_hist_lug.configure(values=["Todos"] + lugares)
+        self.filtro_stock_ori.configure(values=list(("Todos",)) + origenes)
+        self.filtro_hist_ori.configure(values=list(("Todos",)) + origenes)
+        self.filtro_hist_dest.configure(values=list(("Todos",)) + destinos)
+        self.filtro_hist_lug.configure(values=list(("Todos",)) + lugares)
 
         cargar_stock(self)
         cargar_hist(self)
         cargar_catalogo_productos(self)
         actualizar_panel_estadisticas(self)
-
 
 if __name__ == "__main__":
     app = StockAppPro()
