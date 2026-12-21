@@ -5,6 +5,7 @@ import customtkinter as ctk
 from puntos_dosificacion import armar_pestana_puntos, cargar_puntos_y_historial
 from planta_calidad import armar_pestana_planta
 from skid_calculos import registrar_medicion_skid, cargar_tabla_pd, exportar_pd, vista_previa_pd
+from informes_facturacion import armar_pestana_informes_rdls, refrescar_filtros_informes, cargar_reposiciones, cargar_consumos_cobro
 
 def init_db_partes(db_partes):
     conn = sqlite3.connect(db_partes)
@@ -20,13 +21,15 @@ def armar_sistema_partes(app):
     sub_tabs = ctk.CTkTabview(app.frame_partes, segmented_button_selected_color="#1B365D")
     sub_tabs.pack(fill="both", expand=True, padx=8, pady=6)
 
-    app.pd_tab_carga = sub_tabs.add("1. Carga Diaria Skid (cm) y Parte Diario")
-    app.pd_tab_puntos = sub_tabs.add("2. Puntos de Dosificacion y Coeficientes")
-    app.pd_tab_planta = sub_tabs.add("3. Colchon, Ramales, TK02 y Novedades")
+    app.pd_tab_carga = sub_tabs.add("1. Carga Diaria Skid (cm)")
+    app.pd_tab_puntos = sub_tabs.add("2. Puntos y Coeficientes")
+    app.pd_tab_planta = sub_tabs.add("3. Colchon, Ramales y TK02")
+    app.pd_tab_informes = sub_tabs.add("4. Reposiciones y Consumos (Cobro)")
 
     armar_pestana_puntos(app)
     cargar_puntos_y_historial(app)
     armar_pestana_planta(app)
+    armar_pestana_informes_rdls(app)
 
     top = ctk.CTkFrame(app.pd_tab_carga, fg_color="#243B53", corner_radius=8)
     top.pack(fill="x", padx=10, pady=(6, 4))
@@ -47,55 +50,63 @@ def armar_sistema_partes(app):
     form = ctk.CTkFrame(app.pd_tab_carga)
     form.pack(fill="x", padx=10, pady=4)
 
-    ctk.CTkLabel(form, text="Punto Dosificacion *:").grid(row=0, column=0, padx=8, pady=5, sticky="w")
+    ctk.CTkLabel(form, text="Punto Dosificacion *:").grid(row=0, column=0, padx=8, pady=4, sticky="w")
     app.pd_punto = ctk.CTkComboBox(form, values=list(("",)), width=170, command=lambda v: mostrar_info_punto(app, v))
     app.pd_punto.set("")
-    app.pd_punto.grid(row=0, column=1, padx=8, pady=5)
+    app.pd_punto.grid(row=0, column=1, padx=8, pady=4)
 
-    ctk.CTkLabel(form, text="Fecha (AAAA-MM-DD) *:").grid(row=0, column=2, padx=8, pady=5, sticky="w")
+    ctk.CTkLabel(form, text="Fecha (AAAA-MM-DD) *:").grid(row=0, column=2, padx=8, pady=4, sticky="w")
     app.pd_fecha_carga = ctk.CTkEntry(form, width=115)
     app.pd_fecha_carga.insert(0, datetime.now().strftime("%Y-%m-%d"))
-    app.pd_fecha_carga.grid(row=0, column=3, padx=8, pady=5, sticky="w")
+    app.pd_fecha_carga.grid(row=0, column=3, padx=8, pady=4, sticky="w")
+    app.pd_fecha_carga.bind("<KeyRelease>", lambda e: calcular_preview_vivo(app))
 
-    ctk.CTkLabel(form, text="Hora (HH:MM) *:").grid(row=0, column=4, padx=8, pady=5, sticky="w")
+    ctk.CTkLabel(form, text="Hora (HH:MM) *:").grid(row=0, column=4, padx=8, pady=4, sticky="w")
     app.pd_hora_carga = ctk.CTkEntry(form, width=90)
     app.pd_hora_carga.insert(0, datetime.now().strftime("%H:%M"))
-    app.pd_hora_carga.grid(row=0, column=5, padx=8, pady=5, sticky="w")
+    app.pd_hora_carga.grid(row=0, column=5, padx=8, pady=4, sticky="w")
+    app.pd_hora_carga.bind("<KeyRelease>", lambda e: calcular_preview_vivo(app))
 
-    ctk.CTkLabel(form, text="1) cm Consumo (Antes Relleno) *:").grid(row=1, column=0, padx=8, pady=5, sticky="w")
+    ctk.CTkLabel(form, text="1) cm Consumo (Antes Relleno) *:").grid(row=1, column=0, padx=8, pady=4, sticky="w")
     app.pd_cm_consumo = ctk.CTkEntry(form, width=170, placeholder_text="Ej. 8")
-    app.pd_cm_consumo.grid(row=1, column=1, padx=8, pady=5)
+    app.pd_cm_consumo.grid(row=1, column=1, padx=8, pady=4)
+    app.pd_cm_consumo.bind("<KeyRelease>", lambda e: calcular_preview_vivo(app))
 
-    ctk.CTkLabel(form, text="2) cm Relleno Skid (Opcional):").grid(row=1, column=2, padx=8, pady=5, sticky="w")
+    ctk.CTkLabel(form, text="2) cm Relleno Skid (Opcional):").grid(row=1, column=2, padx=8, pady=4, sticky="w")
     app.pd_cm_relleno = ctk.CTkEntry(form, width=140, placeholder_text="Ej. 93.5")
-    app.pd_cm_relleno.grid(row=1, column=3, padx=8, pady=5, sticky="w")
+    app.pd_cm_relleno.grid(row=1, column=3, padx=8, pady=4, sticky="w")
+    app.pd_cm_relleno.bind("<KeyRelease>", lambda e: calcular_preview_vivo(app))
 
-    ctk.CTkLabel(form, text="Observaciones:").grid(row=1, column=4, padx=8, pady=5, sticky="w")
+    ctk.CTkLabel(form, text="Observaciones:").grid(row=1, column=4, padx=8, pady=4, sticky="w")
     app.pd_obs = ctk.CTkEntry(form, width=220, placeholder_text="Notas / Remito")
-    app.pd_obs.grid(row=1, column=5, padx=8, pady=5, sticky="w")
+    app.pd_obs.grid(row=1, column=5, padx=8, pady=4, sticky="w")
 
     app.lbl_info_punto = ctk.CTkLabel(form, text="Selecciona un punto para ver su Empresa, Quimico, Objetivo y Coeficiente.", text_color="#1B365D", font=("Segoe UI", 11, "bold"))
-    app.lbl_info_punto.grid(row=2, column=0, columnspan=6, padx=10, pady=4, sticky="w")
+    app.lbl_info_punto.grid(row=2, column=0, columnspan=6, padx=10, pady=2, sticky="w")
+
+    # Cartel de calculo en vivo justo debajo de los cm
+    app.lbl_calculo_vivo = ctk.CTkLabel(form, text="Vista previa litros: Ingresa los cm para ver Consumo Real, Dosis a 24hs y Stock Final c/ Relleno...", text_color="#1D6F42", font=("Segoe UI", 12, "bold"))
+    app.lbl_calculo_vivo.grid(row=3, column=0, columnspan=6, padx=10, pady=3, sticky="w")
 
     app.chk_inicial = ctk.CTkCheckBox(form, text="Fijar solo como nivel inicial base (primera carga)", font=("Segoe UI", 11))
-    app.chk_inicial.grid(row=3, column=0, columnspan=2, padx=10, pady=6, sticky="w")
+    app.chk_inicial.grid(row=4, column=0, columnspan=2, padx=10, pady=5, sticky="w")
 
     app.chk_prorrateo = ctk.CTkCheckBox(form, text="Prorratear dosis a 24hs en dias sin carga", font=("Segoe UI", 11, "bold"))
     app.chk_prorrateo.select()
-    app.chk_prorrateo.grid(row=3, column=2, columnspan=3, padx=8, pady=6, sticky="w")
+    app.chk_prorrateo.grid(row=4, column=2, columnspan=3, padx=8, pady=5, sticky="w")
 
-    ctk.CTkButton(form, text="Registrar Medicion Skid", width=200, height=36, fg_color="#1D6F42", command=lambda: registrar_medicion_skid(app)).grid(row=3, column=5, padx=10, pady=6, sticky="e")
+    ctk.CTkButton(form, text="Registrar Medicion Skid", width=200, height=36, fg_color="#1D6F42", command=lambda: registrar_medicion_skid(app)).grid(row=4, column=5, padx=10, pady=5, sticky="e")
 
     cols = ("hora", "empresa", "yacimiento", "punto", "producto", "cm_ini", "stk_ini", "cm_fin", "stk_fin", "real", "d24", "obj", "desv", "cm_rell", "stk_rell", "obs")
-    app.tree_pd = ttk.Treeview(app.pd_tab_carga, columns=cols, show="headings", height=14)
+    app.tree_pd = ttk.Treeview(app.pd_tab_carga, columns=cols, show="headings", height=13)
     headers = {"hora": "Hora", "empresa": "Empresa", "yacimiento": "Yacimiento", "punto": "Punto", "producto": "Producto", "cm_ini": "cm Ini", "stk_ini": "Stk Ini(L)", "cm_fin": "cm Fin", "stk_fin": "Stk Fin(L)", "real": "Cons.Real(L)", "d24": "24hs(L)", "obj": "Obj(L/d)", "desv": "Desvio", "cm_rell": "cm Rell.", "stk_rell": "Stk+Rell(L)", "obs": "Observaciones"}
     for c in cols:
         app.tree_pd.heading(c, text=headers.__getitem__(c))
         app.tree_pd.column(c, width=76, anchor="center" if c not in ("empresa", "yacimiento", "producto", "obs") else "w")
     app.tree_pd.pack(fill="both", expand=True, padx=10, pady=6)
 
-    app.actualizar_vista_skid = lambda pto: (mostrar_info_punto(app, pto), cargar_tabla_pd(app))
-    app.refrescar_lista_puntos_carga = lambda: refrescar_puntos_pd(app)
+    app.actualizar_vista_skid = lambda pto: (mostrar_info_punto(app, pto), cargar_tabla_pd(app), cargar_reposiciones(app), cargar_consumos_cobro(app))
+    app.refrescar_lista_puntos_carga = lambda: (refrescar_puntos_pd(app), refrescar_filtros_informes(app))
     refrescar_puntos_pd(app)
     cargar_tabla_pd(app)
 
@@ -125,3 +136,16 @@ def mostrar_info_punto(app, pto):
         coef = info.__getitem__(4)
         ult_txt = f"Nivel Base: {ult.__getitem__(2):g} cm ({ult.__getitem__(3):g} L) del {ult.__getitem__(0)} {ult.__getitem__(1)}" if ult else "Sin nivel previo (tilda 'Fijar nivel inicial')"
         app.lbl_info_punto.configure(text=f"{info.__getitem__(0)} - {info.__getitem__(1)} | Quimico: {info.__getitem__(2)} | Obj: {info.__getitem__(3):g} L/d | Coef: {coef:g} L/cm --> {ult_txt}")
+        calcular_preview_vivo(app)
+
+def calcular_preview_vivo(app):
+    pto = app.pd_punto.get().strip()
+    try:
+        cm_fin = float(app.pd_cm_consumo.get().strip().replace(",", "."))
+        rell_s = app.pd_cm_relleno.get().strip().replace(",", ".")
+        cm_rell = float(rell_s) if rell_s else cm_fin
+    except Exception:
+        app.lbl_calculo_vivo.configure(text="Vista previa litros: Ingresa un numero valido en cm...")
+        return
+    conn = sqlite3.connect(app.db_partes)
+    cur = conn.cursor()
