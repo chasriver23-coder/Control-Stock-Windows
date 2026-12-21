@@ -10,6 +10,7 @@ from tab_movimientos import armar_pestana_movimientos
 from tab_historial import armar_pestana_historial, cargar_hist
 from tab_catalogos_config import armar_pestana_productos, cargar_catalogo_productos, armar_pestana_opciones
 from modulo_partes import armar_sistema_partes
+from informes_facturacion import exportar_todo_master_rdls
 
 APP_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "ControlStockProV2")
 os.makedirs(APP_DIR, exist_ok=True)
@@ -30,6 +31,7 @@ class StockAppPro(ctk.CTk):
         self.geometry("1350x800")
         self.aplicar_estilo_tablas()
         self.aplicar_estilo_botones_3d()
+        self.bind_all("<Return>", lambda e: e.widget.tk_focusNext().focus() if not isinstance(e.widget, ctk.CTkTextbox) else None)
         self.init_db()
         self.crear_interfaz()
         self.refrescar_todo()
@@ -91,14 +93,15 @@ class StockAppPro(ctk.CTk):
         self.lbl_banner_sub = ctk.CTkLabel(tit_box, text=self.cfg.get("empresa_header", ""), font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#BCCCDC")
         self.lbl_banner_sub.pack(anchor="w")
 
-        # Selector principal de Sistema Independiente
-        self.btn_sys_partes = ctk.CTkButton(banner, text="2. PARTES DIARIOS RDLS", width=210, height=40, command=lambda: self.cambiar_sistema("partes"))
-        self.btn_sys_partes.pack(side="right", padx=(6, 14), pady=12)
+        self.btn_export_master = ctk.CTkButton(banner, text="EXPORTAR MASTER EXCEL", width=185, height=40, fg_color="#1D6F42", border_color="#A3E4D7", command=lambda: exportar_todo_master_rdls(self))
+        self.btn_export_master.pack(side="right", padx=(6, 14), pady=12)
 
-        self.btn_sys_stock = ctk.CTkButton(banner, text="1. CONTROL DE STOCK", width=200, height=40, command=lambda: self.cambiar_sistema("stock"))
+        self.btn_sys_partes = ctk.CTkButton(banner, text="2. PARTES DIARIOS RDLS", width=200, height=40, command=lambda: self.cambiar_sistema("partes"))
+        self.btn_sys_partes.pack(side="right", padx=6, pady=12)
+
+        self.btn_sys_stock = ctk.CTkButton(banner, text="1. CONTROL DE STOCK", width=190, height=40, command=lambda: self.cambiar_sistema("stock"))
         self.btn_sys_stock.pack(side="right", padx=6, pady=12)
 
-        # Contenedor Sistema 1: Control de Stock
         self.frame_stock_sys = ctk.CTkFrame(self, fg_color="transparent")
         nav_bar = ctk.CTkFrame(self.frame_stock_sys, fg_color="#243B53", corner_radius=10, height=50)
         nav_bar.pack(fill="x", padx=12, pady=(0, 6))
@@ -129,10 +132,8 @@ class StockAppPro(ctk.CTk):
         armar_pestana_opciones(self)
         self.cambiar_seccion("stock")
 
-        # Contenedor Sistema 2: Partes Diarios RDLS (Independiente)
         self.frame_partes = ctk.CTkFrame(self, corner_radius=10)
         armar_sistema_partes(self)
-
         self.cambiar_sistema("stock")
 
     def cambiar_sistema(self, sys_name):
@@ -179,19 +180,14 @@ class StockAppPro(ctk.CTk):
         self.combo_destino.configure(values=destinos if destinos else list(("",)))
         self.combo_lugar.configure(values=lugares if lugares else list(("",)))
         self.combo_transporta.configure(values=transp if transp else list(("",)))
-        self.combo_lugar.configure(values=lugares if lugares else list(("",)))
-        self.combo_transporta.configure(values=transp if transp else list(("",)))
-
         self.filtro_stock_ori.configure(values=list(("Todos",)) + origenes)
         self.filtro_hist_ori.configure(values=list(("Todos",)) + origenes)
         self.filtro_hist_dest.configure(values=list(("Todos",)) + destinos)
         self.filtro_hist_lug.configure(values=list(("Todos",)) + lugares)
-
         cargar_stock(self)
         cargar_hist(self)
         cargar_catalogo_productos(self)
         actualizar_panel_estadisticas(self)
-
-if __name__ == "__main__":
-    app = StockAppPro()
-    app.mainloop()
+        if name == "main":
+        app = StockAppPro()
+app.mainloop()
