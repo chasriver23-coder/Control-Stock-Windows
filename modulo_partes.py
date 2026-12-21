@@ -155,22 +155,22 @@ def calcular_preview_vivo(app):
     ult = cur.fetchone()
     conn.close()
     if not p_row:
-    return
-    coef = p_row.getitem(0)
+        return
+    coef = p_row.__getitem__(0)
     stk_fin = round(cm_fin * coef, 2)
     stk_rell = round(cm_rell * coef, 2)
     if not ult:
         app.lbl_calculo_vivo.configure(text=f"Nivel Inicial: {stk_rell:g} Lts ({cm_rell:g} cm x {coef:g} L/cm)")
-    return
-    cm_ini = ult.getitem(2)
+        return
+    cm_ini = ult.__getitem__(2)
     cons_real = round((cm_ini - cm_fin) * coef, 2)
     try:
-        dt_ant = datetime.strptime(f"{ult.getitem(0)} {ult.getitem(1)}", "%Y-%m-%d %H:%M")
+        dt_ant = datetime.strptime(f"{ult.__getitem__(0)} {ult.__getitem__(1)}", "%Y-%m-%d %H:%M")
         dt_act = datetime.strptime(f"{app.pd_fecha_carga.get().strip()} {app.pd_hora_carga.get().strip()}", "%Y-%m-%d %H:%M")
         hs = max((dt_act - dt_ant).total_seconds() / 3600.0, 0.1)
         d24 = round((cons_real / hs) * 24.0, 2)
         dias = max((dt_act.date() - dt_ant.date()).days, 1)
         prom_dia = round(cons_real / dias, 2)
         app.lbl_calculo_vivo.configure(text=f"Consumo Real: {cons_real:g} Lts  |  Promedio Diario: {prom_dia:g} Lts/dia  |  Dosis a 24hs: {d24:g} Lts/24h  |  Stock Final: {stk_fin:g} Lts  |  Stock c/ Relleno: {stk_rell:g} Lts")
-except Exception:
-    app.lbl_calculo_vivo.configure(text=f"Consumo Real: {cons_real:g} Lts  |  Stock Final: {stk_fin:g} Lts  |  Stock c/ Relleno: {stk_rell:g} Lts")
+    except Exception:
+        app.lbl_calculo_vivo.configure(text=f"Consumo Real: {cons_real:g} Lts  |  Stock Final: {stk_fin:g} Lts  |  Stock c/ Relleno: {stk_rell:g} Lts")
