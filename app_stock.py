@@ -179,7 +179,7 @@ class StockAppPro(ctk.CTk):
         self.combo_origen.configure(values=origenes if origenes else list(("",)))
         self.combo_destino.configure(values=destinos if destinos else list(("",)))
         self.combo_lugar.configure(values=lugares if lugares else list(("",)))
-            self.combo_transporta.configure(values=transp if transp else list(("",)))
+        self.combo_transporta.configure(values=transp if transp else list(("",)))
 
         self.filtro_stock_ori.configure(values=list(("Todos",)) + origenes)
         self.filtro_hist_ori.configure(values=list(("Todos",)) + origenes)
