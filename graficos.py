@@ -1,9 +1,8 @@
 import sqlite3
-from matplotlib.figure import Figure
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-
 
 def dibujar_graficos(container, tipo_grafico, d_ori, d_top, d_linea):
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
     for w in container.winfo_children():
         w.destroy()
     fig = Figure(figsize=(11.5, 4.3), dpi=100)
