@@ -24,10 +24,10 @@ jobs:
 
       - name: Generar ejecutable de Windows
         run: |
-          pyinstaller --noconsole --onefile --paths . --collect-all customtkinter --hidden-import modulo_partes --hidden-import puntos_dosificacion --hidden-import planta_calidad --hidden-import parte_diario_excel --hidden-import generador_mensual_excel --hidden-import skid_calculos --hidden-import informes_facturacion --name ControlStockPro app_stock.py
+          pyinstaller --noconsole --onedir --paths . --collect-all customtkinter --hidden-import modulo_partes --hidden-import puntos_dosificacion --hidden-import planta_calidad --hidden-import parte_diario_excel --hidden-import generador_mensual_excel --hidden-import skid_calculos --hidden-import informes_facturacion --name ControlStockPro app_stock.py
 
-      - name: Subir archivo EXE listo para descargar
+      - name: Subir carpeta lista para descargar
         uses: actions/upload-artifact@v4
         with:
           name: ControlStockPro-Windows
-          path: dist/ControlStockPro.exe
+          path: dist/ControlStockPro
