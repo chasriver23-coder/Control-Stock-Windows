@@ -163,4 +163,8 @@ def instalar_asistentes_campos(app):
                 _activar_coma_en_cm(widget)
 
     app.after(250, escanear)
+def parsear_fecha_hora(f_str, h_str="00:00"):
+    f_iso = _a_iso_param(str(f_str or "").strip())
+    h_txt = str(h_str or "00:00").strip().__getitem__(slice(0, 5))
+    return datetime.strptime(f"{f_iso} {h_txt}", "%Y-%m-%d %H:%M")
 
