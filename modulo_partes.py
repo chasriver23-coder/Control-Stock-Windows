@@ -1,4 +1,5 @@
 import sqlite3
+from ui_helpers import parsear_fecha_hora
 from datetime import datetime
 from tkinter import ttk
 import customtkinter as ctk
@@ -167,8 +168,8 @@ def calcular_preview_vivo(app):
     cm_ini = ult.__getitem__(2)
     cons_real = round((cm_ini - cm_fin) * coef, 2)
     try:
-        dt_ant = datetime.strptime(f"{ult.__getitem__(0)} {ult.__getitem__(1)}", "%Y-%m-%d %H:%M")
-        dt_act = datetime.strptime(f"{app.pd_fecha_carga.get().strip()} {app.pd_hora_carga.get().strip()}", "%Y-%m-%d %H:%M")
+        dt_ant = parsear_fecha_hora(ult.__getitem__(0), ult.__getitem__(1))
+        dt_act = parsear_fecha_hora(app.pd_fecha_carga.get(), app.pd_hora_carga.get())
         hs = max((dt_act - dt_ant).total_seconds() / 3600.0, 0.1)
         d24 = round((cons_real / hs) * 24.0, 2)
         dias = max((dt_act.date() - dt_ant.date()).days, 1)
