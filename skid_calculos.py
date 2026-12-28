@@ -1,4 +1,5 @@
 import sqlite3
+from ui_helpers import parsear_fecha_hora
 from datetime import datetime, timedelta
 from tkinter import messagebox, filedialog
 from parte_diario_excel import previsualizar_parte
@@ -13,7 +14,7 @@ def registrar_medicion_skid(app):
     rell_txt = app.pd_cm_relleno.get().strip().replace(",", ".")
 
     try:
-        dt_actual = datetime.strptime(f"{f_str} {h_str}", "%Y-%m-%d %H:%M")
+        dt_actual = parsear_fecha_hora(f_str, h_str)
         cm_fin = float(app.pd_cm_consumo.get().strip().replace(",", "."))
         cm_rell = float(rell_txt) if rell_txt else cm_fin
     except Exception:
@@ -45,7 +46,7 @@ def registrar_medicion_skid(app):
         messagebox.showinfo("Nivel Inicial", f"Fijado en {cm_rell:g} cm ({stk_base:g} L).")
         return
 
-    dt_ant = datetime.strptime(f"{ult.__getitem__(0)} {ult.__getitem__(1)}", "%Y-%m-%d %H:%M")
+        dt_ant = parsear_fecha_hora(ult.__getitem__(0), ult.__getitem__(1))
     cm_ini = ult.__getitem__(2)
     if dt_actual <= dt_ant or cm_fin > cm_ini:
         conn.close()
