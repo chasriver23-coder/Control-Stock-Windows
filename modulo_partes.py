@@ -6,6 +6,7 @@ from puntos_dosificacion import armar_pestana_puntos, cargar_puntos_y_historial
 from planta_calidad import armar_pestana_planta
 from skid_calculos import registrar_medicion_skid, cargar_tabla_pd, exportar_pd, vista_previa_pd
 from informes_facturacion import armar_pestana_informes_rdls, refrescar_filtros_informes, cargar_reposiciones, cargar_consumos_cobro
+from importar_master import importar_master_actualizado
 
 def init_db_partes(db_partes):
     conn = sqlite3.connect(db_partes)
@@ -45,6 +46,7 @@ def armar_sistema_partes(app):
 
     ctk.CTkButton(top, text="Ver Parte", width=85, command=lambda: cargar_tabla_pd(app)).pack(side="left", padx=4)
     ctk.CTkButton(top, text="Exportar Mes Excel", width=155, fg_color="#1D6F42", hover_color="#145230", command=lambda: exportar_pd(app)).pack(side="right", padx=6)
+    ctk.CTkButton(top, text="Importar Master", width=140, fg_color="#B45F06", hover_color="#8A4804", command=lambda: importar_master_actualizado(app)).pack(side="right", padx=6)
     ctk.CTkButton(top, text="Vista Previa / Imprimir", width=165, fg_color="#2B547E", command=lambda: vista_previa_pd(app)).pack(side="right", padx=6)
 
     form = ctk.CTkFrame(app.pd_tab_carga)
