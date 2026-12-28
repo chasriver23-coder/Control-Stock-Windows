@@ -3,6 +3,8 @@ import json
 import sqlite3
 from tkinter import ttk
 import customtkinter as ctk
+from ui_helpers import instalar_parche_fechas_sqlite, instalar_asistentes_campos
+instalar_parche_fechas_sqlite()
 from PIL import Image
 from excel_stats import actualizar_panel_estadisticas
 from tab_stock_stats import armar_pestana_stock, cargar_stock, armar_pestana_stats
@@ -35,6 +37,7 @@ class StockAppPro(ctk.CTk):
         self.init_db()
         self.crear_interfaz()
         self.refrescar_todo()
+        instalar_asistentes_campos(self)
 
     def aplicar_estilo_tablas(self):
         style = ttk.Style()
